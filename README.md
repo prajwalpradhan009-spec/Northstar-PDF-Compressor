@@ -1,3 +1,15 @@
+<h1 align="center">NORTHSTAR</h1>
+
+<h3 align="center">
+  Simplify Files. Maximize Efficiency.
+</h3>
+
+<p align="center">
+  Smart PDF and image tools in one powerful platform.
+</p>
+
+<hr/>
+
 # NorthStar — PDF & Image Tools
 
 A glassmorphism web app for merging PDFs and compressing images, with real accounts,
