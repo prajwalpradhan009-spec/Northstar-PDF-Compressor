@@ -14,14 +14,14 @@ import {
 
 const TOOLS = [
   {
-    to: '/pdf-merger',
+    to: '/pdf-merge',
     icon: Layers,
     title: 'PDF Merger',
     text: 'Combine as many PDFs as you like into one document, in any order.',
     accent: 'var(--blue)',
   },
   {
-    to: '/image-compressor',
+    to: '/image-compress',
     icon: FileImage,
     title: 'Image Compressor',
     text: 'Shrink JPG, PNG and WEBP files with a quality and size target you control.',
@@ -212,8 +212,8 @@ export default function Dashboard() {
               Run a merge or a compression and it will show up here.
             </p>
             <div className="action-row">
-              <Link className="glass-button glass-button--sm" to="/pdf-merger">Merge PDFs</Link>
-              <Link className="glass-button glass-button--ghost glass-button--sm" to="/image-compressor">
+              <Link className="glass-button glass-button--sm" to="/pdf-merge">Merge PDFs</Link>
+              <Link className="glass-button glass-button--ghost glass-button--sm" to="/image-compress">
                 Compress Images
               </Link>
             </div>

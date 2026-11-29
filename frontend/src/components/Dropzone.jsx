@@ -97,7 +97,7 @@ export default function Dropzone({
         <span className="dropzone-icon" aria-hidden="true">
           {icon || <Upload />}
         </span>
-        <span className="dropzone-title">{title}</span>
+        <span className="dropzone-title" id={titleId}>{title}</span>
         {text && <span className="dropzone-text">{text}</span>}
         {hint && <span className="dropzone-hint">{hint}</span>}
         <span className="dropzone-actions">

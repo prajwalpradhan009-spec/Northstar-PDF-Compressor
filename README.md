@@ -27,8 +27,9 @@ NORTHSTAR PDF COMPRASSOR
 | Route               | What it does                                                                                                                  |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `/`                 | Landing page: hero, feature grid, how-it-works, FAQ                                                                           |
-| `/pdf-merger`       | **Account required.** Drag up to 20 PDFs, reorder them, merge, download                                                       |
-| `/image-compressor` | **Account required.** Compress JPG/PNG/WEBP with quality, max dimensions and optional per-image KB/MB limit; preview and download individually or as a ZIP |
+| `/pdf-merge` (`/pdf-merger`) | **Account required.** Drag up to 20 PDFs, reorder them, merge, download                                                       |
+| `/image-compress` (`/image-compressor`) | **Account required.** Compress JPG/PNG/WEBP with quality, max dimensions and optional per-image KB/MB limit; preview and download individually or as a ZIP |
+| `/privacy`, `/terms`, `/help` | Public policy, support and file-handling information |
 | `/signin`           | Email + password sign-in                                                                                                      |
 | `/signup`           | Create an account (live validation, password strength meter)                                                                  |
 | `/forgot-password`  | Email OTP verification and secure password reset                                                                              |
@@ -314,6 +315,4 @@ frontend/
     styles/       theme.css (tokens), background.css (nebula), components.css
 ```
 
-The logo in `frontend/public` is derived from `frontend/image1.png`: its light outer
-background was removed with an edge flood fill (a global white key would have punched
-holes in the white glyph inside the badge), then trimmed and downsampled.
+The original blue-and-gold NorthStar artwork is in `frontend/image1.png`. The header and favicon use its compass emblem. The account screens and footer use the full logo.

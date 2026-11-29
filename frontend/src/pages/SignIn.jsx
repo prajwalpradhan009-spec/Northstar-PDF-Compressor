@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import Reveal from '../components/Reveal';
-import TiltCard from '../components/TiltCard';
+import FileStack from '../components/FileStack';
 import { Loader } from '../components/Loader';
 import { AuthFields, useAuthForm } from './useAuthForm';
 import {
@@ -24,119 +24,15 @@ export default function SignIn() {
   return (
     <div className="auth-cinematic-scene">
       <div className="auth-cinematic-grid">
-        {/* ================================================================= *
-         * LEFT COLUMN — 3D HOLOGRAPHIC FEATURE SHOWCASE
-         * ================================================================= */}
         <div className="auth-showcase">
-          <Reveal>
-            <div className="auth-showcase-brand">
-              <div className="brand-logo-wrap">
-                <img className="brand-logo" src="/logo-128.png" alt="" width="36" height="36" />
-              </div>
-              <span className="brand-text">NORTHSTAR</span>
-              <span className="auth-showcase-badge">SECURE SUITE</span>
-            </div>
-          </Reveal>
-
-          <Reveal delay={60}>
-            <h1 className="auth-hero-title">
-              <span className="line-1">ACCESS YOUR</span>
-              <span className="line-cyan">WORKFLOW.</span>
-              <span className="line-sub">FAST &bull; PRIVATE &bull; REIMAGINED</span>
-            </h1>
-          </Reveal>
-
-          <Reveal delay={120}>
-            <p className="auth-hero-desc">
-              Sign in to unlock in-memory PDF merging, high-fidelity image compression,
-              and private document workflows with zero permanent server retention.
-            </p>
-          </Reveal>
-
-          {/* Floating 3D Holographic Processing Sphere / Card */}
-          <Reveal delay={180}>
-            <div className="auth-holo-card" aria-hidden="true">
-              <div className="holo-card-inner">
-                <div className="holo-header">
-                  <div className="holo-live-pill">
-                    <span className="live-dot" />
-                    <span>SYSTEM ONLINE &bull; 100% PRIVATE</span>
-                  </div>
-                  <span className="holo-sub-tag">AES-256</span>
-                </div>
-
-                {/* Animated Data Stream Simulation */}
-                <div className="holo-stream-wrap">
-                  <div className="holo-stream-nodes">
-                    <div className="holo-node holo-node--active">
-                      <Layers style={{ width: 18, height: 18 }} />
-                      <span>PDF Merger</span>
-                    </div>
-                    <div className="holo-node-arrow">&rarr;</div>
-                    <div className="holo-node holo-node--active">
-                      <FileImage style={{ width: 18, height: 18 }} />
-                      <span>Compressor</span>
-                    </div>
-                  </div>
-                  <div className="holo-stream-bar">
-                    <div className="holo-stream-progress" />
-                  </div>
-                </div>
-
-                <div className="holo-feature-grid">
-                  <div className="holo-chip">
-                    <Zap style={{ width: 15, height: 15, color: '#19D9FF' }} />
-                    <span>0.8s In-Memory Processing</span>
-                  </div>
-                  <div className="holo-chip">
-                    <ShieldCheck style={{ width: 15, height: 15, color: '#20E3A2' }} />
-                    <span>Zero Storage Footprint</span>
-                  </div>
-                  <div className="holo-chip">
-                    <Lock style={{ width: 15, height: 15, color: '#8057FF' }} />
-                    <span>Bcrypt 12 Salt Rounds</span>
-                  </div>
-                  <div className="holo-chip">
-                    <Sparkle style={{ width: 15, height: 15, color: '#19D9FF' }} />
-                    <span>HttpOnly Cookie Isolation</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Reveal>
-
-          <Reveal delay={240}>
-            <ul className="auth-trust-list">
-              <li>
-                <Check style={{ width: 16, height: 16, color: '#19D9FF' }} />
-                <span>Up to 20 files &amp; 1000 pages per merge</span>
-              </li>
-              <li>
-                <Check style={{ width: 16, height: 16, color: '#20E3A2' }} />
-                <span>Modern WebP, PNG &amp; JPG batch optimization</span>
-              </li>
-              <li>
-                <Check style={{ width: 16, height: 16, color: '#8057FF' }} />
-                <span>Sessions end automatically when page reloads</span>
-              </li>
-            </ul>
-          </Reveal>
+          <FileStack />
         </div>
-
-        {/* ================================================================= *
-         * RIGHT COLUMN — 3D INTERACTIVE TILT GLASS CARD
-         * ================================================================= */}
         <div className="auth-card-column">
           <Reveal delay={80}>
-            <TiltCard maxTilt={8} className="auth-tilt-wrapper">
+            <div>
               <div className="auth-3d-card glass-panel">
-                {/* 3D Floating NorthStar Logo with rotating cyber-ring */}
                 <div className="auth-brand-badge-wrap">
-                  <div className="auth-3d-logo-badge" aria-hidden="true">
-                    <div className="auth-3d-ring" />
-                    <img className="auth-logo-img" src="/logo-128.png" alt="NorthStar" width="52" height="52" />
-                  </div>
-                  <div className="auth-brand-name-bold">NORTHSTAR</div>
+                  <img src="/logo-128.png" alt="NorthStar" width="86" height="86" />
                 </div>
 
                 {/* Segmented Mode Switcher */}
@@ -156,7 +52,7 @@ export default function SignIn() {
                 </div>
 
                 <div className="auth-head">
-                  <h2 className="auth-title">Welcome Back</h2>
+                  <h1 className="auth-title">Welcome Back</h1>
                   <p className="auth-sub">Enter your credentials to access your workspace.</p>
                 </div>
 
@@ -236,7 +132,7 @@ export default function SignIn() {
                   </span>
                 </div>
               </div>
-            </TiltCard>
+            </div>
           </Reveal>
         </div>
       </div>

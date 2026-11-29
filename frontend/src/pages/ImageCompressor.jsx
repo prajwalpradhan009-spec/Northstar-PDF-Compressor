@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Dropzone from '../components/Dropzone';
 import Reveal from '../components/Reveal';
 import { Loader } from '../components/Loader';
@@ -51,20 +52,23 @@ function dimensionLabel(value) {
   return typeof value === 'number' ? `${value}px` : `${value}px`;
 }
 
-export default function ImageCompressor() {
+export default function ImageCompressor({ resize = false }) {
+  const [params] = useSearchParams();
+  const target = /^(20|50|100|200|500)(kb)$|^([125])(mb)$/.exec(params.get('target') || '100kb');
+  const initialSettings = resize && target
+    ? { ...DEFAULT_SETTINGS, maxOutputSize: target[1] || target[3], outputSizeUnit: target[2] || target[4] }
+    : DEFAULT_SETTINGS;
   const { success, error, info } = useToast();
 
   const [images, setImages] = useState([]);
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState(initialSettings);
   const [customWidth, setCustomWidth] = useState('');
   const [customHeight, setCustomHeight] = useState('');
   const [dropState, setDropState] = useState('normal');
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [results, setResults] = useState(null);
 
   const abortRef = useRef(null);
-  const progressTimer = useRef(null);
   const previews = useRef(new Map());
 
   useEffect(() => {
@@ -75,25 +79,12 @@ export default function ImageCompressor() {
   useEffect(
     () => () => {
       abortRef.current?.abort();
-      clearInterval(progressTimer.current);
       previews.current.forEach((url) => URL.revokeObjectURL(url));
       previews.current.clear();
     },
     [],
   );
 
-  const stopProgress = useCallback(() => {
-    clearInterval(progressTimer.current);
-    progressTimer.current = null;
-  }, []);
-
-  const startProgress = useCallback(() => {
-    stopProgress();
-    setProgress(10);
-    progressTimer.current = setInterval(() => {
-      setProgress((value) => (value >= 92 ? value : value + (92 - value) * 0.1));
-    }, 280);
-  }, [stopProgress]);
 
   const patchSettings = useCallback((patch) => {
     setSettings((current) => ({ ...current, ...patch }));
@@ -161,9 +152,7 @@ export default function ImageCompressor() {
           setImages((current) =>
             current.map((row) => (row.id === item.id ? { ...row, width: probe.naturalWidth, height: probe.naturalHeight } : row)),
           );
-          URL.revokeObjectURL(probe.src);
         };
-        probe.onerror = () => URL.revokeObjectURL(probe.src);
         probe.src = previews.current.get(item.id);
       });
     },
@@ -185,7 +174,7 @@ export default function ImageCompressor() {
     previews.current.clear();
     setImages([]);
     setResults(null);
-    setProgress(0);
+
   }, []);
 
   /* ---------------------------------------------------------------- *
@@ -217,11 +206,11 @@ export default function ImageCompressor() {
 
     setBusy(true);
     setResults(null);
-    startProgress();
+
 
     try {
       const data = await imagesApi.compress(buildForm(), controller.signal);
-      setProgress(100);
+
 
       // Map each result back to the file that produced it, by original name.
       const byName = new Map(images.map((item) => [item.name, item]));
@@ -248,12 +237,12 @@ export default function ImageCompressor() {
       if (err?.name === 'AbortError') return;
       error(err.message || 'Compression failed. Please try again.');
     } finally {
-      stopProgress();
+
       setBusy(false);
       abortRef.current = null;
-      setTimeout(() => setProgress(0), 900);
+
     }
-  }, [images, settings, busy, error, success, info, buildForm, startProgress, stopProgress]);
+  }, [images, settings, busy, error, success, info, buildForm]);
 
   const downloadOne = useCallback(
     (result) => {
@@ -296,16 +285,11 @@ export default function ImageCompressor() {
   const qualityFill = `${((settings.quality - 10) / 90) * 100}%`;
 
   return (
-    <div className="page page--top">
+    <div className="page page--top studio-workspace">
       <Reveal className="page-head">
-        <p className="eyebrow">Image Compressor</p>
-        <h1 className="page-title">
-          Compress images <span className="glow-text">without losing what matters</span>
-        </h1>
-        <p className="page-sub">
-          Drop your images here. Choose a quality and size target, and the server rebuilds each file
-          with Sharp. Download one at a time or take the whole batch as a ZIP.
-        </p>
+        <p className="studio-kicker"><span className="kicker-rule" /> IMAGE TOOLS</p>
+        <h1 className="page-title">{resize ? 'Resize images.' : 'Compress images.'}</h1>
+        <p className="page-sub">{resize ? 'Choose a file-size limit or maximum dimensions. Each image keeps its proportions.' : 'Choose a quality and format for your images. Download one at a time or as a ZIP.'}</p>
       </Reveal>
 
       <Reveal className="glass-panel" delay={80}>
@@ -316,9 +300,10 @@ export default function ImageCompressor() {
           state={dropState}
           icon={<FileImage />}
           title="Drop your images here"
-          text="Compress images without losing unnecessary quality."
+          text="or click to browse"
           hint={`JPG, PNG, WEBP · up to ${MAX_FILES} images · ${MAX_FILE_MB} MB each`}
-          buttonLabel="Choose Images"
+          disabled={busy}
+          buttonLabel="Choose images"
           titleId="img-drop-title"
           describedBy="img-drop-hint"
         />
@@ -327,18 +312,18 @@ export default function ImageCompressor() {
         </p>
 
         {/* ---------------- Settings panel ---------------- */}
-        {images.length > 0 && (
+        {(resize || images.length > 0) && (
           <div className="glass glass-card mt-26" style={{ padding: 'clamp(18px, 3vw, 26px)' }}>
             <div className="row-between mb-20">
               <h2 className="row" style={{ fontSize: '1.05rem', gap: 9 }}>
                 <SettingsIcon style={{ width: 18, height: 18, color: 'var(--blue)' }} />
-                Compression settings
+                {resize ? 'Resize settings' : 'Compression settings'}
               </h2>
               <button
                 type="button"
                 className="glass-button glass-button--ghost glass-button--sm"
                 onClick={() => {
-                  setSettings(DEFAULT_SETTINGS);
+                  setSettings(initialSettings);
                   setCustomWidth('');
                   setCustomHeight('');
                   setResults(null);
@@ -628,30 +613,19 @@ export default function ImageCompressor() {
                     <span className="spinner" aria-hidden="true" />
                     <span>Compressing images…</span>
                   </span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(progress)}%</span>
-                </div>
-                <div
-                  className="progress-track"
-                  role="progressbar"
-                  aria-valuenow={Math.round(progress)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="Compression progress"
-                >
-                  <div className="progress-fill" style={{ width: `${progress}%` }} />
                 </div>
               </div>
             )}
 
             <div className="action-row mt-26" style={{ justifyContent: 'flex-start' }}>
               <button type="button" className="glass-button glass-button--lg" onClick={runCompress} disabled={busy}>
-                {busy ? <Loader text="Compressing images…" /> : <><Zap /> Compress Images</>}
+                {busy ? <Loader text="Compressing images…" /> : <><Zap /> {resize ? 'Resize images' : 'Compress images'}</>}
               </button>
               <button
                 type="button"
                 className="glass-button glass-button--ghost glass-button--lg"
                 onClick={downloadAll}
-                disabled={busy || !images.length}
+                disabled={busy || !results}
               >
                 <Archive /> Download All
               </button>

@@ -28,7 +28,6 @@ export default function PdfMerger() {
   const [state, setState] = useState('normal');
   const [merging, setMerging] = useState(false);
   const [result, setResult] = useState(null);
-  const [progress, setProgress] = useState(0);
 
   const inputRef = useRef(null);
   const abortRef = useRef(null);
@@ -36,7 +35,6 @@ export default function PdfMerger() {
   // confused with row moves.
   const dragIndex = useRef(null);
   const overIndex = useRef(null);
-  const progressTimer = useRef(null);
 
   useEffect(() => {
     document.title = 'PDF Merger — NorthStar';
@@ -44,19 +42,6 @@ export default function PdfMerger() {
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  const stopProgress = useCallback(() => {
-    clearInterval(progressTimer.current);
-    progressTimer.current = null;
-  }, []);
-
-  const startProgress = useCallback(() => {
-    stopProgress();
-    setProgress(8);
-    // Creep towards 90% — the real finish comes from the response itself.
-    progressTimer.current = setInterval(() => {
-      setProgress((value) => (value >= 90 ? value : value + (90 - value) * 0.12));
-    }, 260);
-  }, [stopProgress]);
 
   /* ---------------------------------------------------------------- *
    * File selection
@@ -140,7 +125,7 @@ export default function PdfMerger() {
   const clearAll = useCallback(() => {
     setFiles([]);
     setResult(null);
-    setProgress(0);
+
   }, []);
 
   /* ---------------------------------------------------------------- *
@@ -175,7 +160,7 @@ export default function PdfMerger() {
 
     setMerging(true);
     setResult(null);
-    startProgress();
+
 
     try {
       const form = new FormData();
@@ -185,12 +170,13 @@ export default function PdfMerger() {
       form.append('order', JSON.stringify(files.map((_, index) => index)));
 
       const merged = await pdfApi.merge(form, controller.signal);
-      setProgress(100);
+
       downloadBlob(merged.blob, merged.name);
 
       const inputBytes = files.reduce((sum, item) => sum + item.size, 0);
       setResult({
         name: merged.name,
+        blob: merged.blob,
         size: merged.blob.size,
         pageCount: merged.pageCount,
         sourceCount: merged.sourceCount,
@@ -204,28 +190,23 @@ export default function PdfMerger() {
       if (err?.name === 'AbortError') return;
       error(err.message || 'The merge failed. Please try again.');
     } finally {
-      stopProgress();
+
       setMerging(false);
       abortRef.current = null;
-      setTimeout(() => setProgress(0), 900);
+
     }
-  }, [files, merging, error, success, startProgress, stopProgress]);
+  }, [files, merging, error, success]);
 
   const totalSize = files.reduce((sum, item) => sum + item.size, 0);
   const totalPages = files.reduce((sum, item) => sum + (item.pageCount || 0), 0);
   const pagesKnown = files.some((item) => item.pageCount !== null);
 
   return (
-    <div className="page page--top">
+    <div className="page page--top studio-workspace">
       <Reveal className="page-head">
-        <p className="eyebrow">PDF Merger</p>
-        <h1 className="page-title">
-          Combine PDFs into <span className="glow-text">one clean document</span>
-        </h1>
-        <p className="page-sub">
-          Add your files, put them in the order you want, and download the merged result.
-          Nothing is stored — each upload lives in memory only for the length of the request.
-        </p>
+        <p className="studio-kicker"><span className="kicker-rule" /> PDF TOOLS</p>
+        <h1 className="page-title">Merge PDFs.</h1>
+        <p className="page-sub">Add your documents, arrange them in order, and download one PDF.</p>
       </Reveal>
 
       <Reveal className="glass-panel" delay={80}>
@@ -238,7 +219,8 @@ export default function PdfMerger() {
           title="Drop your PDFs here"
           text="Drag files into this panel, or click anywhere on it to browse."
           hint={`Up to ${MAX_FILES} files · ${MAX_FILE_MB} MB each · PDF only`}
-          buttonLabel="Upload PDFs"
+          disabled={merging}
+          buttonLabel="Choose PDFs"
           titleId="pdf-drop-title"
           describedBy="pdf-drop-hint"
         />
@@ -364,17 +346,6 @@ export default function PdfMerger() {
                     <span className="spinner" aria-hidden="true" />
                     <span>Merging PDFs…</span>
                   </span>
-                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{Math.round(progress)}%</span>
-                </div>
-                <div
-                  className="progress-track"
-                  role="progressbar"
-                  aria-valuenow={Math.round(progress)}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-label="Merge progress"
-                >
-                  <div className="progress-fill" style={{ width: `${progress}%` }} />
                 </div>
               </div>
             )}
@@ -391,7 +362,7 @@ export default function PdfMerger() {
               <button
                 type="button"
                 className="glass-button glass-button--ghost glass-button--lg"
-                onClick={() => setFiles([])}
+                onClick={clearAll}
                 disabled={merging || files.length === 0}
               >
                 Clear all
@@ -431,7 +402,8 @@ export default function PdfMerger() {
             </div>
 
             <div className="action-row">
-              <Link className="glass-button glass-button--ghost" to="/image-compressor">
+              <button type="button" className="glass-button" onClick={() => downloadBlob(result.blob, result.name)}><Download /> Download PDF</button>
+              <Link className="glass-button glass-button--ghost" to="/image-compress">
                 Compress images instead
               </Link>
               <button type="button" className="glass-button glass-button--ghost" onClick={clearAll}>

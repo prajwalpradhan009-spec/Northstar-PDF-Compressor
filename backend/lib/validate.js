@@ -11,7 +11,7 @@ class HttpError extends Error {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PASSWORD_MIN = 8;
+const PASSWORD_MIN = 12;
 const PASSWORD_MAX = 200;
 const NAME_MIN = 2;
 const NAME_MAX = 80;

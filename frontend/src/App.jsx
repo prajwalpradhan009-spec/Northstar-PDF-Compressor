@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 
-import CloudBackground from './components/CloudBackground';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ToastViewport from './components/ToastViewport';
@@ -16,6 +15,7 @@ import SignUp from './pages/SignUp';
 import Dashboard from './pages/Dashboard';
 import Account from './pages/Account';
 import NotFound from './pages/NotFound';
+import InfoPage from './pages/InfoPage';
 
 /** Scroll to the top on navigation, but honour an in-page #hash link. */
 function ScrollManager() {
@@ -23,9 +23,9 @@ function ScrollManager() {
 
   useEffect(() => {
     if (hash) {
-      const target = document.querySelector(hash);
+      const target = document.getElementById(hash.slice(1));
       if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
         return;
       }
     }
@@ -38,7 +38,6 @@ function ScrollManager() {
 export default function App() {
   return (
     <>
-      <CloudBackground />
       <a className="skip-link" href="#main">Skip to main content</a>
 
       <ScrollManager />
@@ -63,11 +62,29 @@ export default function App() {
               </RequireAuth>
             )}
           />
+          <Route
+            path="/image-compress"
+            element={<RequireAuth tool="the Image Compressor"><ImageCompressor /></RequireAuth>}
+          />
+          <Route path="/image-resize" element={<RequireAuth tool="the Image Resizer"><ImageCompressor resize /></RequireAuth>} />
+          <Route
+            path="/pdf-merge"
+            element={(
+              <RequireAuth tool="the PDF Merger">
+                <PdfMerger />
+              </RequireAuth>
+            )}
+          />
           <Route path="/signin" element={<SignIn />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ForgotPassword />} />
           <Route path="/signup" element={<SignUp />} />
+          <Route path="/verify-email" element={<InfoPage kind="verify-email" />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/privacy" element={<InfoPage kind="privacy" />} />
+          <Route path="/terms" element={<InfoPage kind="terms" />} />
+          <Route path="/help" element={<InfoPage kind="help" />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

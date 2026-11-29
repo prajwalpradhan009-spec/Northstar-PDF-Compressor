@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { initials } from '../lib/format';
 import {
-  ChevronDown, FileImage, FileText, HelpCircle, LayoutDashboard, LogOut, Menu,
-  Moon, RotateCw, Scissors, Settings, ShieldCheck, Sparkle, Star, Sun, User, X, Zap,
+  ChevronDown, LayoutDashboard, LogOut, Menu,
+  Moon, Settings, Sun, X,
 } from './icons';
 
 export default function Navbar() {
@@ -15,14 +15,11 @@ export default function Navbar() {
   const location = useLocation();
 
   const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('northstar_theme') || 'dark';
+    return localStorage.getItem('northstar_theme') || 'light';
   });
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const [pdfMenuOpen, setPdfMenuOpen] = useState(false);
-  const [imageMenuOpen, setImageMenuOpen] = useState(false);
-  const [hidden, setHidden] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
@@ -35,29 +32,13 @@ export default function Navbar() {
   };
 
   const userDropdownRef = useRef(null);
-  const pdfDropdownRef = useRef(null);
-  const imageDropdownRef = useRef(null);
-  const lastScroll = useRef(0);
+  const navRef = useRef(null);
 
   // Close menus on route change
   useEffect(() => {
     setMenuOpen(false);
     setUserDropdownOpen(false);
-    setPdfMenuOpen(false);
-    setImageMenuOpen(false);
   }, [location.pathname, location.hash]);
-
-  // Hide on scroll-down, reveal on scroll-up
-  useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      if (y > 90 && y > lastScroll.current) setHidden(true);
-      else setHidden(false);
-      lastScroll.current = y;
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
 
   // Dismiss dropdowns on outside click or Escape
   useEffect(() => {
@@ -65,18 +46,11 @@ export default function Navbar() {
       if (userDropdownRef.current && !userDropdownRef.current.contains(event.target)) {
         setUserDropdownOpen(false);
       }
-      if (pdfDropdownRef.current && !pdfDropdownRef.current.contains(event.target)) {
-        setPdfMenuOpen(false);
-      }
-      if (imageDropdownRef.current && !imageDropdownRef.current.contains(event.target)) {
-        setImageMenuOpen(false);
-      }
+      if (!navRef.current?.contains(event.target)) setMenuOpen(false);
     };
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
         setUserDropdownOpen(false);
-        setPdfMenuOpen(false);
-        setImageMenuOpen(false);
         setMenuOpen(false);
       }
     };
@@ -104,140 +78,16 @@ export default function Navbar() {
   };
 
   return (
-    <nav className={`nav${hidden ? ' nav--hidden' : ''}`} aria-label="Main navigation">
-      <div className="nav-inner">
-        {/* Brand */}
-        <Link to="/" className="brand" aria-label="NorthStar home">
-          <div className="brand-logo-wrap">
-            <img className="brand-logo" src="/logo-128.png" alt="" aria-hidden="true" width="34" height="34" />
-          </div>
-          <span className="brand-text">NorthStar</span>
+    <nav className="studio-nav" ref={navRef} aria-label="Main navigation">
+      <div className="studio-width studio-nav-inner">
+        <Link to="/" className="studio-brand" aria-label="NorthStar home">
+          <img className="studio-logo" src="/compass-128.png" alt="" width="46" height="46" />NorthStar
         </Link>
-
-        {/* Desktop / Mobile Nav Links */}
-        <div className={`nav-links${menuOpen ? ' open' : ''}`} id="northstar-mobile-menu">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) => `nav-link${isActive && !location.hash ? ' active' : ''}`}
-          >
-            Home
-          </NavLink>
-
-          {/* PDF Tools Dropdown */}
-          <div
-            className="nav-item-dropdown"
-            ref={pdfDropdownRef}
-            onMouseEnter={() => setPdfMenuOpen(true)}
-            onMouseLeave={() => setPdfMenuOpen(false)}
-          >
-            <button
-              type="button"
-              className={`nav-link nav-dropdown-trigger${location.pathname === '/pdf-merger' ? ' active' : ''}`}
-              onClick={() => setPdfMenuOpen((prev) => !prev)}
-              aria-expanded={pdfMenuOpen}
-            >
-              <span>PDF Tools</span>
-              <ChevronDown style={{ width: 13, height: 13, transition: 'transform 0.2s', transform: pdfMenuOpen ? 'rotate(180deg)' : 'none' }} />
-            </button>
-            {pdfMenuOpen && (
-              <div className="nav-dropdown-menu">
-                <Link to="/pdf-merger" className="nav-dropdown-item" onClick={() => setPdfMenuOpen(false)}>
-                  <FileText style={{ width: 15, height: 15, color: '#19D9FF' }} />
-                  <div>
-                    <div className="dropdown-title">PDF Merger</div>
-                    <div className="dropdown-desc">Combine multiple PDFs in sequence</div>
-                  </div>
-                </Link>
-                <a href="/#toolkit" className="nav-dropdown-item" onClick={() => setPdfMenuOpen(false)}>
-                  <Scissors style={{ width: 15, height: 15, color: '#20E3A2' }} />
-                  <div>
-                    <div className="dropdown-title">Split PDF</div>
-                    <div className="dropdown-desc">Extract pages into separate files</div>
-                  </div>
-                </a>
-                <a href="/#toolkit" className="nav-dropdown-item" onClick={() => setPdfMenuOpen(false)}>
-                  <RotateCw style={{ width: 15, height: 15, color: '#8057FF' }} />
-                  <div>
-                    <div className="dropdown-title">Rotate PDF</div>
-                    <div className="dropdown-desc">Fix page orientations instantly</div>
-                  </div>
-                </a>
-                <a href="/#toolkit" className="nav-dropdown-item" onClick={() => setPdfMenuOpen(false)}>
-                  <ShieldCheck style={{ width: 15, height: 15, color: '#1769FF' }} />
-                  <div>
-                    <div className="dropdown-title">Protect PDF</div>
-                    <div className="dropdown-desc">Encrypt and lock with password</div>
-                  </div>
-                </a>
-              </div>
-            )}
-          </div>
-
-          {/* Image Tools Dropdown */}
-          <div
-            className="nav-item-dropdown"
-            ref={imageDropdownRef}
-            onMouseEnter={() => setImageMenuOpen(true)}
-            onMouseLeave={() => setImageMenuOpen(false)}
-          >
-            <button
-              type="button"
-              className={`nav-link nav-dropdown-trigger${location.pathname === '/image-compressor' ? ' active' : ''}`}
-              onClick={() => setImageMenuOpen((prev) => !prev)}
-              aria-expanded={imageMenuOpen}
-            >
-              <span>Image Tools</span>
-              <ChevronDown style={{ width: 13, height: 13, transition: 'transform 0.2s', transform: imageMenuOpen ? 'rotate(180deg)' : 'none' }} />
-            </button>
-            {imageMenuOpen && (
-              <div className="nav-dropdown-menu">
-                <Link to="/image-compressor" className="nav-dropdown-item" onClick={() => setImageMenuOpen(false)}>
-                  <FileImage style={{ width: 15, height: 15, color: '#19D9FF' }} />
-                  <div>
-                    <div className="dropdown-title">Image Compressor</div>
-                    <div className="dropdown-desc">Lossy & lossless batch compression</div>
-                  </div>
-                </Link>
-                <a href="/#toolkit" className="nav-dropdown-item" onClick={() => setImageMenuOpen(false)}>
-                  <Zap style={{ width: 15, height: 15, color: '#20E3A2' }} />
-                  <div>
-                    <div className="dropdown-title">WebP &amp; JPG Converter</div>
-                    <div className="dropdown-desc">Convert formats with optimal quality</div>
-                  </div>
-                </a>
-              </div>
-            )}
-          </div>
-
-          <a href="/#toolkit" className="nav-link">
-            Features
-          </a>
-          <a href="/#how-it-works" className="nav-link">
-            How It Works
-          </a>
-          <a href="/#faq" className="nav-link">
-            FAQ
-          </a>
-
-          {isAuthenticated && (
-            <>
-              <NavLink
-                to="/dashboard"
-                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-              >
-                Dashboard
-              </NavLink>
-              <NavLink
-                to="/account"
-                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-              >
-                Account
-              </NavLink>
-            </>
-          )}
+        <div className={'studio-nav-links' + (menuOpen ? ' open' : '')} id="northstar-mobile-menu" onClick={() => setMenuOpen(false)}>
+          <Link to="/#toolkit">Tools</Link>
+          <Link to="/#how-it-works">How it works</Link>
+          <Link to="/#faq">FAQ</Link>
         </div>
-
         {/* Right Actions */}
         <div className="nav-actions">
           {/* Dark / Light Mode Toggle Button */}
@@ -299,10 +149,10 @@ export default function Navbar() {
           ) : (
             <div className="auth-buttons">
               <Link to="/signin" className="nav-btn-signin">
-                Sign In
+                Sign in
               </Link>
               <Link to="/signup" className="nav-btn-signup">
-                Sign Up
+                Get started
               </Link>
             </div>
           )}

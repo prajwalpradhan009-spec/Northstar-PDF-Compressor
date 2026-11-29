@@ -74,7 +74,7 @@ export default function ForgotPassword() {
         setOtp('');
         setStep('password');
       } else if (step === 'password') {
-        if (newPassword.length < 8) throw new Error('Password must be at least 8 characters.');
+        if (newPassword.length < 12) throw new Error('Password must be at least 12 characters.');
         if (newPassword.length > 200) throw new Error('Password must be 200 characters or fewer.');
         if (newPassword !== confirmPassword) throw new Error('Passwords do not match.');
 
@@ -147,11 +147,7 @@ export default function ForgotPassword() {
           <TiltCard maxTilt={8} className="auth-tilt-wrapper">
             <div className="auth-3d-card glass-panel">
               <div className="auth-brand-badge-wrap">
-                <div className="auth-3d-logo-badge" aria-hidden="true">
-                  <div className="auth-3d-ring" />
-                  <img className="auth-logo-img" src="/logo-128.png" alt="NorthStar" width="52" height="52" />
-                </div>
-                <div className="auth-brand-name-bold">NORTHSTAR</div>
+                <img src="/logo-128.png" alt="NorthStar" width="86" height="86" />
               </div>
 
               {/* Progress Steps */}
@@ -280,9 +276,9 @@ export default function ForgotPassword() {
                             className="glass-input"
                             type={showPassword ? 'text' : 'password'}
                             autoComplete="new-password"
-                            minLength={8}
+                            minLength={12}
                             maxLength={200}
-                            placeholder="At least 8 characters"
+                            placeholder="At least 12 characters"
                             value={newPassword}
                             onChange={(event) => {
                               setNewPassword(event.target.value);

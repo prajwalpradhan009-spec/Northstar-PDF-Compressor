@@ -6,8 +6,8 @@ import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 
 import './styles/theme.css';
-import './styles/background.css';
 import './styles/components.css';
+import './styles/studio.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

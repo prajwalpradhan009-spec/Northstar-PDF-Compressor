@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import Reveal from '../components/Reveal';
-import TiltCard from '../components/TiltCard';
+import FileStack from '../components/FileStack';
 import { Loader } from '../components/Loader';
 import { AuthFields, useAuthForm } from './useAuthForm';
 import {
@@ -12,7 +12,7 @@ import {
 function scorePassword(password) {
   if (!password) return 0;
   let score = 0;
-  if (password.length >= 8) score += 1;
+  if (password.length >= 12) score += 1;
   if (password.length >= 12) score += 1;
   if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score += 1;
   if (/\d/.test(password) && /[^A-Za-z0-9]/.test(password)) score += 1;
@@ -41,7 +41,7 @@ export default function SignUp() {
   const strength = STRENGTH[score];
 
   // Live requirement checks
-  const reqMinLen = password.length >= 8;
+  const reqMinLen = password.length >= 12;
   const reqCases = /[a-z]/.test(password) && /[A-Z]/.test(password);
   const reqNumOrSym = /\d/.test(password) || /[^A-Za-z0-9]/.test(password);
   const reqMatch = confirmPassword.length > 0 && password === confirmPassword;
@@ -49,118 +49,15 @@ export default function SignUp() {
   return (
     <div className="auth-cinematic-scene">
       <div className="auth-cinematic-grid">
-        {/* ================================================================= *
-         * LEFT COLUMN — 3D HOLOGRAPHIC FEATURE SHOWCASE
-         * ================================================================= */}
         <div className="auth-showcase">
-          <Reveal>
-            <div className="auth-showcase-brand">
-              <div className="brand-logo-wrap">
-                <img className="brand-logo" src="/logo-128.png" alt="" width="36" height="36" />
-              </div>
-              <span className="brand-text">NORTHSTAR</span>
-              <span className="auth-showcase-badge">FREE WORKSPACE</span>
-            </div>
-          </Reveal>
-
-          <Reveal delay={60}>
-            <h1 className="auth-hero-title">
-              <span className="line-1">CREATE YOUR</span>
-              <span className="line-cyan">ACCOUNT.</span>
-              <span className="line-sub">ZERO INSTALL &bull; MAXIMUM VELOCITY</span>
-            </h1>
-          </Reveal>
-
-          <Reveal delay={120}>
-            <p className="auth-hero-desc">
-              Join NorthStar in 15 seconds. Merge documents, compress images with Sharp precision,
-              and manage high-throughput file operations without tracking or subscription hurdles.
-            </p>
-          </Reveal>
-
-          {/* Floating 3D Holographic Card */}
-          <Reveal delay={180}>
-            <div className="auth-holo-card" aria-hidden="true">
-              <div className="holo-card-inner">
-                <div className="holo-header">
-                  <div className="holo-live-pill">
-                    <span className="live-dot" />
-                    <span>FREE LIFETIME TIER &bull; NO ADS</span>
-                  </div>
-                  <span className="holo-sub-tag">100% PRIVATE</span>
-                </div>
-
-                <div className="holo-stream-wrap">
-                  <div className="holo-stream-nodes">
-                    <div className="holo-node holo-node--active">
-                      <Sparkle style={{ width: 18, height: 18 }} />
-                      <span>Instant Setup</span>
-                    </div>
-                    <div className="holo-node-arrow">&rarr;</div>
-                    <div className="holo-node holo-node--active">
-                      <Zap style={{ width: 18, height: 18 }} />
-                      <span>Full Access</span>
-                    </div>
-                  </div>
-                  <div className="holo-stream-bar">
-                    <div className="holo-stream-progress" style={{ animationDuration: '2.4s' }} />
-                  </div>
-                </div>
-
-                <div className="holo-feature-grid">
-                  <div className="holo-chip">
-                    <Layers style={{ width: 15, height: 15, color: '#19D9FF' }} />
-                    <span>20 PDFs &bull; 1000 Pages / Merge</span>
-                  </div>
-                  <div className="holo-chip">
-                    <FileImage style={{ width: 15, height: 15, color: '#20E3A2' }} />
-                    <span>Up to 90% Image Compression</span>
-                  </div>
-                  <div className="holo-chip">
-                    <ShieldCheck style={{ width: 15, height: 15, color: '#8057FF' }} />
-                    <span>Zero Data Retention Policy</span>
-                  </div>
-                  <div className="holo-chip">
-                    <Lock style={{ width: 15, height: 15, color: '#19D9FF' }} />
-                    <span>Zero Password Plaintext</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Reveal>
-
-          <Reveal delay={240}>
-            <ul className="auth-trust-list">
-              <li>
-                <Check style={{ width: 16, height: 16, color: '#19D9FF' }} />
-                <span>No credit card required &mdash; truly free forever</span>
-              </li>
-              <li>
-                <Check style={{ width: 16, height: 16, color: '#20E3A2' }} />
-                <span>Files never written to disk &mdash; processed entirely in memory</span>
-              </li>
-              <li>
-                <Check style={{ width: 16, height: 16, color: '#8057FF' }} />
-                <span>Browser-isolated HttpOnly session authentication</span>
-              </li>
-            </ul>
-          </Reveal>
+          <FileStack />
         </div>
-
-        {/* ================================================================= *
-         * RIGHT COLUMN — 3D INTERACTIVE TILT GLASS CARD
-         * ================================================================= */}
         <div className="auth-card-column">
           <Reveal delay={80}>
-            <TiltCard maxTilt={8} className="auth-tilt-wrapper">
+            <div>
               <div className="auth-3d-card glass-panel">
-                {/* 3D Floating NorthStar Logo with rotating cyber-ring */}
                 <div className="auth-brand-badge-wrap">
-                  <div className="auth-3d-logo-badge" aria-hidden="true">
-                    <div className="auth-3d-ring" />
-                    <img className="auth-logo-img" src="/logo-128.png" alt="NorthStar" width="52" height="52" />
-                  </div>
-                  <div className="auth-brand-name-bold">NORTHSTAR</div>
+                  <img src="/logo-128.png" alt="NorthStar" width="86" height="86" />
                 </div>
 
                 {/* Segmented Mode Switcher */}
@@ -180,7 +77,7 @@ export default function SignUp() {
                 </div>
 
                 <div className="auth-head">
-                  <h2 className="auth-title">Create Account</h2>
+                  <h1 className="auth-title">Create Account</h1>
                   <p className="auth-sub">Free, secure, and takes fifteen seconds.</p>
                 </div>
 
@@ -311,7 +208,7 @@ export default function SignUp() {
                   </span>
                 </div>
               </div>
-            </TiltCard>
+            </div>
           </Reveal>
         </div>
       </div>

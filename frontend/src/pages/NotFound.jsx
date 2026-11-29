@@ -13,14 +13,14 @@ const DESTINATIONS = [
     accent: 'var(--blue)',
   },
   {
-    to: '/pdf-merger',
+    to: '/pdf-merge',
     icon: Layers,
     title: 'PDF Merger',
     text: 'Combine PDFs in any order and download one clean document.',
     accent: 'var(--cyan)',
   },
   {
-    to: '/image-compressor',
+    to: '/image-compress',
     icon: FileImage,
     title: 'Image Compressor',
     text: 'Shrink JPG, PNG and WEBP files with quality and size you control.',

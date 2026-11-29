@@ -88,7 +88,7 @@ export function AuthFields({ fields, errors, onChange, showPassword, onTogglePas
             name="password"
             type={showPassword ? 'text' : 'password'}
             className="glass-input"
-            placeholder={mode === 'signup' ? 'At least 8 characters' : '••••••••'}
+            placeholder={mode === 'signup' ? 'At least 12 characters' : '••••••••'}
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             value={fields.password}
             onChange={onChange}
@@ -162,8 +162,8 @@ export function useAuthForm(mode) {
     else if (!EMAIL_RE.test(email)) next.email = 'Please enter a valid email address.';
 
     if (!fields.password) next.password = 'Password is required.';
-    else if (mode === 'signup' && fields.password.length < 8) {
-      next.password = 'Password must be at least 8 characters.';
+    else if (mode === 'signup' && fields.password.length < 12) {
+      next.password = 'Password must be at least 12 characters.';
     }
 
     if (mode === 'signup') {
