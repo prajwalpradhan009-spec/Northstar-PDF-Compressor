@@ -1,50 +1,96 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * The premium animated atmosphere behind every page.
+ * NORTHSTAR — Realistic Sky & Moving Cloud Background
  *
  * Layered, back to front:
- *   1. Deep midnight-navy / rich cosmic galaxy base
- *   2. Fine drifting digital grid
- *   3. Huge blurred aurora fields (cyan / blue / violet)
- *   4. Ambient glow cloud orbs (reacting with parallax to scroll)
- *   5. Realistic billowing cloud formations that drift & morph on scroll
- *   6. Sleek light trails
- *   7. Glowing motes / particles
+ *   1. Sky gradient (day blue → white horizon, adapts to light/dark theme)
+ *   2. Sun glow disc
+ *   3. Distant hazy cloud band (bottom-horizon depth)
+ *   4. Large slow billowing clouds (SVG morphing paths, parallax on scroll)
+ *   5. Mid-layer fluffy clouds drifting at different speeds
+ *   6. Foreground wispy cloud streaks
+ *   7. Atmospheric particles / dust motes (subtle)
  *
- * All animations are transform/opacity only, GPU accelerated, and pointer-events: none.
+ * All animations are transform/opacity only, GPU accelerated, pointer-events: none.
  */
 
-const CLOUDS = [
-  { className: 'cloud cloud--1', scrollFactor: 0.18, scrollXFactor: 0.08 },
-  { className: 'cloud cloud--2 cloud--even', scrollFactor: -0.22, scrollXFactor: -0.12 },
-  { className: 'cloud cloud--3', scrollFactor: 0.26, scrollXFactor: 0.1 },
-  { className: 'cloud cloud--4 cloud--even', scrollFactor: -0.15, scrollXFactor: -0.06 },
-  { className: 'cloud cloud--5', scrollFactor: 0.2, scrollXFactor: 0.14 },
+/* ─── Cloud shape data ─────────────────────────────────────────────────────── */
+
+// Large cumulus cloud definitions – path is the bumpy top silhouette
+const BIG_CLOUDS = [
+  {
+    id: 'bc1',
+    // drifts left→right slowly, starts off-left
+    style: { top: '8%', left: '-30%', width: '56%' },
+    dur: 90,
+    delay: 0,
+    dir: 1,
+    path: 'M0,80 C20,55 50,38 90,42 C110,22 150,10 190,28 C220,8 265,0 300,20 C340,2 385,12 410,35 C440,20 475,28 490,52 C510,42 540,48 550,68 C560,80 10,80 0,80 Z',
+  },
+  {
+    id: 'bc2',
+    style: { top: '14%', left: '45%', width: '52%' },
+    dur: 110,
+    delay: -40,
+    dir: -1,
+    path: 'M0,70 C25,48 60,32 100,38 C128,16 170,6 210,24 C245,4 285,14 315,36 C348,18 390,22 415,46 C440,32 470,38 480,58 C490,70 10,70 0,70 Z',
+  },
+  {
+    id: 'bc3',
+    style: { top: '22%', left: '10%', width: '44%' },
+    dur: 130,
+    delay: -60,
+    dir: 1,
+    path: 'M0,60 C18,42 45,28 78,34 C100,14 138,6 170,22 C198,4 232,10 255,30 C278,14 310,18 328,40 C348,26 372,32 380,50 C388,60 8,60 0,60 Z',
+  },
 ];
 
-const BEAMS = ['beam beam--1', 'beam beam--2', 'beam beam--3'];
+// Medium puffier clouds
+const MID_CLOUDS = [
+  {
+    id: 'mc1',
+    style: { top: '30%', left: '-20%', width: '38%' },
+    dur: 70,
+    delay: -15,
+    dir: 1,
+    path: 'M0,50 C15,34 38,22 65,26 C82,10 112,4 135,18 C156,2 185,8 200,24 C218,10 240,16 248,34 C256,46 8,50 0,50 Z',
+  },
+  {
+    id: 'mc2',
+    style: { top: '36%', left: '55%', width: '34%' },
+    dur: 85,
+    delay: -30,
+    dir: -1,
+    path: 'M0,46 C14,30 36,20 60,24 C76,8 105,2 128,16 C148,0 174,6 188,22 C204,8 226,14 234,32 C242,44 8,46 0,46 Z',
+  },
+  {
+    id: 'mc3',
+    style: { top: '20%', left: '68%', width: '30%' },
+    dur: 100,
+    delay: -50,
+    dir: 1,
+    path: 'M0,40 C12,26 30,16 52,20 C66,6 90,0 110,12 C128,0 150,6 162,20 C176,8 196,12 202,28 C208,38 6,40 0,40 Z',
+  },
+];
 
-/* x/y are viewport percentages; duration/delay are seconds. */
-const PARTICLES = [
-  { x: 6, y: 74, dx: 60, dy: -180, dur: 22, delay: 0, size: 3, peak: 0.7, tint: 'rgba(0,207,255,0.9)' },
-  { x: 14, y: 32, dx: -40, dy: -220, dur: 27, delay: 3, size: 2, peak: 0.55, tint: 'rgba(165,243,252,0.9)' },
-  { x: 22, y: 88, dx: 75, dy: -150, dur: 25, delay: 6, size: 4, peak: 0.5, tint: 'rgba(99,102,241,0.9)' },
-  { x: 31, y: 18, dx: 50, dy: -200, dur: 30, delay: 1.5, size: 2, peak: 0.6, tint: 'rgba(255,255,255,0.9)' },
-  { x: 38, y: 62, dx: -65, dy: -170, dur: 24, delay: 8, size: 3, peak: 0.45, tint: 'rgba(168,85,247,0.9)' },
-  { x: 45, y: 95, dx: 40, dy: -140, dur: 28, delay: 4, size: 2, peak: 0.65, tint: 'rgba(34,211,238,0.9)' },
-  { x: 52, y: 44, dx: 80, dy: -190, dur: 26, delay: 9, size: 3, peak: 0.5, tint: 'rgba(224,231,255,0.9)' },
-  { x: 58, y: 8, dx: -45, dy: -210, dur: 31, delay: 2, size: 2, peak: 0.55, tint: 'rgba(0,207,255,0.9)' },
-  { x: 64, y: 79, dx: 55, dy: -160, dur: 23, delay: 11, size: 4, peak: 0.4, tint: 'rgba(167,243,208,0.9)' },
-  { x: 70, y: 26, dx: -70, dy: -185, dur: 29, delay: 5, size: 3, peak: 0.6, tint: 'rgba(192,132,252,0.9)' },
-  { x: 76, y: 91, dx: 45, dy: -145, dur: 27, delay: 13, size: 2, peak: 0.5, tint: 'rgba(125,211,252,0.9)' },
-  { x: 82, y: 54, dx: 65, dy: -175, dur: 25, delay: 7, size: 3, peak: 0.45, tint: 'rgba(255,255,255,0.9)' },
-  { x: 88, y: 16, dx: -50, dy: -205, dur: 32, delay: 10, size: 2, peak: 0.65, tint: 'rgba(99,102,241,0.9)' },
-  { x: 93, y: 68, dx: 60, dy: -165, dur: 26, delay: 14, size: 3, peak: 0.5, tint: 'rgba(0,207,255,0.9)' },
-  { x: 10, y: 52, dx: -35, dy: -155, dur: 33, delay: 16, size: 2, peak: 0.4, tint: 'rgba(216,180,254,0.9)' },
-  { x: 48, y: 34, dx: 35, dy: -175, dur: 30, delay: 18, size: 2, peak: 0.5, tint: 'rgba(224,231,255,0.9)' },
-  { x: 66, y: 4, dx: -55, dy: -150, dur: 28, delay: 20, size: 3, peak: 0.45, tint: 'rgba(0,207,255,0.9)' },
-  { x: 96, y: 36, dx: 45, dy: -195, dur: 29, delay: 22, size: 2, peak: 0.5, tint: 'rgba(165,243,252,0.9)' },
+// Wispy / cirrus streaks
+const WISPS = [
+  { id: 'w1', style: { top: '6%', left: '-10%', width: '50%', opacity: 0.55 }, dur: 55, delay: 0, dir: 1 },
+  { id: 'w2', style: { top: '12%', left: '40%', width: '42%', opacity: 0.45 }, dur: 68, delay: -20, dir: -1 },
+  { id: 'w3', style: { top: '4%', left: '20%', width: '36%', opacity: 0.38 }, dur: 80, delay: -38, dir: 1 },
+];
+
+// Dust motes / fine particles
+const MOTES = [
+  { x: 12, y: 60, dx: 55, dy: -100, dur: 28, delay: 0,  size: 2, peak: 0.4 },
+  { x: 28, y: 75, dx: -40, dy: -120, dur: 34, delay: 4,  size: 1.5, peak: 0.35 },
+  { x: 45, y: 50, dx: 65, dy: -90,  dur: 26, delay: 9,  size: 2, peak: 0.4 },
+  { x: 60, y: 80, dx: -50, dy: -110, dur: 32, delay: 14, size: 1.5, peak: 0.3 },
+  { x: 75, y: 65, dx: 45, dy: -95,  dur: 30, delay: 7,  size: 2, peak: 0.38 },
+  { x: 88, y: 55, dx: -60, dy: -105, dur: 36, delay: 18, size: 1.5, peak: 0.32 },
+  { x: 20, y: 40, dx: 70, dy: -130, dur: 24, delay: 2,  size: 2.5, peak: 0.45 },
+  { x: 55, y: 30, dx: -35, dy: -115, dur: 38, delay: 22, size: 1.5, peak: 0.28 },
 ];
 
 export default function CloudBackground() {
@@ -67,20 +113,19 @@ export default function CloudBackground() {
 
         container.style.setProperty('--scroll-y', `${scrollY}px`);
         container.style.setProperty('--scroll-progress', progress.toFixed(4));
-        container.style.setProperty('--scroll-cloud-1-x', `${(scrollY * 0.12).toFixed(1)}px`);
-        container.style.setProperty('--scroll-cloud-1-y', `${(scrollY * -0.2).toFixed(1)}px`);
-        container.style.setProperty('--scroll-cloud-2-x', `${(scrollY * -0.15).toFixed(1)}px`);
-        container.style.setProperty('--scroll-cloud-2-y', `${(scrollY * -0.32).toFixed(1)}px`);
-        container.style.setProperty('--scroll-cloud-3-x', `${(scrollY * 0.22).toFixed(1)}px`);
-        container.style.setProperty('--scroll-cloud-3-y', `${(scrollY * -0.14).toFixed(1)}px`);
-        container.style.setProperty('--scroll-cloud-scale', (1 + progress * 0.18).toFixed(3));
+        // parallax offsets per cloud layer
+        container.style.setProperty('--sc-big-x',  `${(scrollY * 0.06).toFixed(1)}px`);
+        container.style.setProperty('--sc-big-y',  `${(scrollY * -0.1).toFixed(1)}px`);
+        container.style.setProperty('--sc-mid-x',  `${(scrollY * -0.09).toFixed(1)}px`);
+        container.style.setProperty('--sc-mid-y',  `${(scrollY * -0.14).toFixed(1)}px`);
+        container.style.setProperty('--sc-wisp-y', `${(scrollY * -0.2).toFixed(1)}px`);
+        container.style.setProperty('--sc-sun-y',  `${(scrollY * -0.05).toFixed(1)}px`);
 
         rafId = null;
       });
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
-    // Trigger once on mount
     onScroll();
 
     return () => {
@@ -90,95 +135,130 @@ export default function CloudBackground() {
   }, []);
 
   return (
-    <div ref={containerRef} className="nebula" aria-hidden="true">
-      <div className="nebula-grid" />
+    <div ref={containerRef} className="sky-bg" aria-hidden="true">
 
-      <div className="aurora aurora--1" />
-      <div className="aurora aurora--2" />
-      <div className="aurora aurora--3" />
+      {/* ── Layer 1: Sky gradient base ── */}
+      <div className="sky-gradient" />
 
-      {/* Ambient glow orbs with scroll parallax */}
-      {CLOUDS.map((cloud, idx) => (
-        <div
-          key={cloud.className}
-          className={cloud.className}
-          style={{
-            '--s-factor-y': cloud.scrollFactor,
-            '--s-factor-x': cloud.scrollXFactor,
-          }}
-        />
-      ))}
+      {/* ── Layer 2: Sun glow disc ── */}
+      <div className="sky-sun" />
 
-      {/* Billowing Atmospheric Cloud Formations that respond directly to scroll */}
-      <div className="scroll-cloud-layer scroll-cloud-layer--1">
-        <svg
-          viewBox="0 0 1600 480"
-          fill="none"
-          preserveAspectRatio="none"
-          className="billowing-svg"
-        >
-          <defs>
-            <linearGradient id="cloud-grad-1" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#19D9FF" stopOpacity="0.14" />
-              <stop offset="45%" stopColor="#1769FF" stopOpacity="0.08" />
-              <stop offset="100%" stopColor="#8057FF" stopOpacity="0.12" />
-            </linearGradient>
-            <filter id="cloud-blur-1" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="35" />
-            </filter>
-          </defs>
-          <path
-            d="M-50,300 C80,210 220,240 320,290 C420,180 580,160 690,240 C800,150 960,170 1060,250 C1180,160 1340,190 1440,280 C1540,210 1650,260 1700,320 L1700,480 L-50,480 Z"
-            fill="url(#cloud-grad-1)"
-            filter="url(#cloud-blur-1)"
-          />
-        </svg>
-      </div>
+      {/* ── Layer 3: Distant hazy horizon band ── */}
+      <div className="sky-horizon" />
 
-      <div className="scroll-cloud-layer scroll-cloud-layer--2">
-        <svg
-          viewBox="0 0 1600 520"
-          fill="none"
-          preserveAspectRatio="none"
-          className="billowing-svg"
-        >
-          <defs>
-            <linearGradient id="cloud-grad-2" x1="100%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#8057FF" stopOpacity="0.15" />
-              <stop offset="50%" stopColor="#19D9FF" stopOpacity="0.1" />
-              <stop offset="100%" stopColor="#20E3A2" stopOpacity="0.07" />
-            </linearGradient>
-            <filter id="cloud-blur-2" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="40" />
-            </filter>
-          </defs>
-          <path
-            d="M-40,360 C120,260 280,290 380,340 C490,220 670,210 790,300 C920,210 1100,230 1210,320 C1330,220 1500,260 1650,360 L1650,520 L-40,520 Z"
-            fill="url(#cloud-grad-2)"
-            filter="url(#cloud-blur-2)"
-          />
-        </svg>
-      </div>
-
-      {BEAMS.map((beam) => (
-        <div key={beam} className={beam} />
-      ))}
-
-      <div className="particles">
-        {PARTICLES.map((p, index) => (
-          <span
-            key={index}
-            className="particle"
+      {/* ── Layer 4: Large slow cumulus clouds ── */}
+      <div className="sky-cloud-layer sky-cloud-layer--big">
+        {BIG_CLOUDS.map((c) => (
+          <div
+            key={c.id}
+            className="sky-cloud sky-cloud--big"
             style={{
-              left: `${p.x}%`,
-              top: `${p.y}%`,
-              '--dx': `${p.dx}px`,
-              '--dy': `${p.dy}px`,
-              '--dur': `${p.dur}s`,
-              '--delay': `${p.delay}s`,
-              '--size': `${p.size}px`,
-              '--peak': p.peak,
-              '--tint': p.tint,
+              ...c.style,
+              '--cloud-dur': `${c.dur}s`,
+              '--cloud-delay': `${c.delay}s`,
+              '--cloud-dir': c.dir,
+            }}
+          >
+            <svg
+              viewBox={`0 0 550 80`}
+              preserveAspectRatio="none"
+              className="sky-cloud-svg"
+            >
+              <defs>
+                <filter id={`blur-${c.id}`} x="-10%" y="-40%" width="120%" height="180%">
+                  <feGaussianBlur stdDeviation="6 5" />
+                </filter>
+                <linearGradient id={`grad-${c.id}`} x1="50%" y1="0%" x2="50%" y2="100%">
+                  <stop offset="0%" stopColor="var(--cloud-top)" stopOpacity="1" />
+                  <stop offset="100%" stopColor="var(--cloud-base)" stopOpacity="0.82" />
+                </linearGradient>
+              </defs>
+              {/* Shadow / underside */}
+              <path
+                d={c.path}
+                fill="var(--cloud-shadow)"
+                transform="translate(0, 10)"
+                filter={`url(#blur-${c.id})`}
+                opacity="0.4"
+              />
+              {/* Main cloud body */}
+              <path d={c.path} fill={`url(#grad-${c.id})`} />
+            </svg>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Layer 5: Mid-layer puffier clouds ── */}
+      <div className="sky-cloud-layer sky-cloud-layer--mid">
+        {MID_CLOUDS.map((c) => (
+          <div
+            key={c.id}
+            className="sky-cloud sky-cloud--mid"
+            style={{
+              ...c.style,
+              '--cloud-dur': `${c.dur}s`,
+              '--cloud-delay': `${c.delay}s`,
+              '--cloud-dir': c.dir,
+            }}
+          >
+            <svg
+              viewBox="0 0 400 50"
+              preserveAspectRatio="none"
+              className="sky-cloud-svg"
+            >
+              <defs>
+                <filter id={`mblur-${c.id}`} x="-10%" y="-40%" width="120%" height="180%">
+                  <feGaussianBlur stdDeviation="4 3" />
+                </filter>
+                <linearGradient id={`mgrad-${c.id}`} x1="50%" y1="0%" x2="50%" y2="100%">
+                  <stop offset="0%" stopColor="var(--cloud-top)" stopOpacity="1" />
+                  <stop offset="100%" stopColor="var(--cloud-base)" stopOpacity="0.78" />
+                </linearGradient>
+              </defs>
+              <path
+                d={c.path}
+                fill="var(--cloud-shadow)"
+                transform="translate(0, 7)"
+                filter={`url(#mblur-${c.id})`}
+                opacity="0.35"
+              />
+              <path d={c.path} fill={`url(#mgrad-${c.id})`} />
+            </svg>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Layer 6: Wispy / cirrus streaks ── */}
+      <div className="sky-cloud-layer sky-cloud-layer--wisp">
+        {WISPS.map((w) => (
+          <div
+            key={w.id}
+            className="sky-cloud sky-cloud--wisp"
+            style={{
+              ...w.style,
+              '--cloud-dur': `${w.dur}s`,
+              '--cloud-delay': `${w.delay}s`,
+              '--cloud-dir': w.dir,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* ── Layer 7: Dust motes ── */}
+      <div className="sky-motes">
+        {MOTES.map((m, i) => (
+          <span
+            key={i}
+            className="sky-mote"
+            style={{
+              left: `${m.x}%`,
+              top: `${m.y}%`,
+              '--dx': `${m.dx}px`,
+              '--dy': `${m.dy}px`,
+              '--dur': `${m.dur}s`,
+              '--delay': `${m.delay}s`,
+              '--size': `${m.size}px`,
+              '--peak': m.peak,
             }}
           />
         ))}

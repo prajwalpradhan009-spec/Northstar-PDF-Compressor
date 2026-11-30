@@ -1,440 +1,629 @@
 /* ==========================================================================
-   NORTHSTAR — PREMIUM FUTURISTIC BACKGROUND
+   NORTHSTAR — REALISTIC SKY & CLOUD BACKGROUND
    --------------------------------------------------------------------------
-   A layered atmosphere that sits behind the whole app:
+   A layered living sky that sits fixed behind the whole app:
 
-     1. .nebula        deep midnight-navy → rich-black base with ambient blooms
-     2. .nebula-grid   fine digital grid that drifts almost imperceptibly
-     3. .aurora        huge blurred cyan / blue / violet light fields
-     4. .cloud         soft ambient glow orbs drifting slowly
-     5. .beam          a couple of elegant light trails
-     6. .particles     tiny glowing motes
+     1. .sky-bg            the fixed container
+     2. .sky-gradient       blue sky gradient (dark/light theme aware)
+     3. .sky-sun            soft sun disc glow
+     4. .sky-horizon        hazy horizon depth band
+     5. .sky-cloud-layer    per-depth cloud containers with parallax
+     6. .sky-cloud          individual cloud elements (SVG-driven shapes)
+     7. .sky-mote           tiny floating dust/pollen particles
 
    Everything is fixed, transform/opacity only (compositor friendly), and
-   `pointer-events: none` so it can never intercept a click. Colours are kept
-   in the background layer so foreground glass and text stay perfectly sharp.
+   pointer-events: none so it never intercepts clicks.
    ========================================================================== */
 
-.nebula {
+/* ── CSS custom properties ─────────────────────────────────────────────────── */
+:root {
+  --cloud-top:    #FFFFFF;
+  --cloud-base:   #E0EFFF;
+  --cloud-shadow: rgba(100, 150, 200, 0.5);
+  --sky-top:      #1565C0;
+  --sky-mid:      #42A5F5;
+  --sky-horizon:  #BBDEFB;
+  --sky-ground:   #E3F2FD;
+  --sun-color:    rgba(255, 243, 180, 0.9);
+  --mote-color:   rgba(200, 230, 255, 0.85);
+}
+
+/* ── Light theme overrides ─────────────────────────────────────────────────── */
+[data-theme='light'] {
+  --cloud-top:    #FFFFFF;
+  --cloud-base:   #EAF4FF;
+  --cloud-shadow: rgba(80, 130, 180, 0.4);
+  --sky-top:      #1E6DC0;
+  --sky-mid:      #4FC3F7;
+  --sky-horizon:  #E1F5FE;
+  --sky-ground:   #F0F9FF;
+  --sun-color:    rgba(255, 245, 180, 1);
+  --mote-color:   rgba(180, 220, 255, 0.7);
+}
+
+/* ── Dark theme / night-mode adjustments ───────────────────────────────────── */
+[data-theme='dark'] {
+  --cloud-top:    rgba(200, 220, 255, 0.72);
+  --cloud-base:   rgba(140, 180, 230, 0.55);
+  --cloud-shadow: rgba(20, 40, 80, 0.7);
+  --sky-top:      #0A1628;
+  --sky-mid:      #152848;
+  --sky-horizon:  #1E3D6E;
+  --sky-ground:   #0E1E38;
+  --sun-color:    rgba(255, 230, 100, 0.5);
+  --mote-color:   rgba(140, 190, 255, 0.6);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. CONTAINER
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.sky-bg {
   position: fixed;
   inset: 0;
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 68% 46% at 15% 18%, rgba(23, 105, 255, 0.22), transparent 58%),
-    radial-gradient(ellipse 56% 42% at 82% 14%, rgba(128, 87, 255, 0.18), transparent 58%),
-    radial-gradient(ellipse 52% 38% at 70% 82%, rgba(25, 217, 255, 0.12), transparent 50%),
-    linear-gradient(180deg, #061126 0%, #0A1D3A 50%, #061126 100%);
 }
 
-[data-theme='light'] .nebula {
-  background:
-    radial-gradient(ellipse 68% 46% at 15% 18%, rgba(0, 102, 255, 0.1), transparent 58%),
-    radial-gradient(ellipse 56% 42% at 82% 14%, rgba(112, 72, 232, 0.08), transparent 58%),
-    radial-gradient(ellipse 52% 38% at 70% 82%, rgba(0, 180, 216, 0.08), transparent 50%),
-    linear-gradient(180deg, #F4F7FC 0%, #E8F0FA 50%, #F4F7FC 100%);
-}
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. SKY GRADIENT
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-[data-theme='light'] .aurora--1 { opacity: 0.22; }
-[data-theme='light'] .aurora--2 { opacity: 0.18; }
-[data-theme='light'] .aurora--3 { opacity: 0.16; }
-[data-theme='light'] .cloud { opacity: 0.14; }
-[data-theme='light'] .scroll-cloud-layer { opacity: 0.45; filter: contrast(0.85); }
-
-
-.nebula::after {
-  content: '';
+.sky-gradient {
   position: absolute;
   inset: 0;
-  opacity: 0.32;
-  background-image:
-    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 38px 38px;
-  mask-image: radial-gradient(circle at center, #000 0%, transparent 82%);
-  -webkit-mask-image: radial-gradient(circle at center, #000 0%, transparent 82%);
+  background:
+    linear-gradient(
+      180deg,
+      var(--sky-top)     0%,
+      var(--sky-mid)    38%,
+      var(--sky-horizon) 72%,
+      var(--sky-ground)  100%
+    );
+  transition: background 0.6s ease;
 }
 
-/* --- 2. Fine digital grid, drifting one cell at a time -------------------- */
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. SUN GLOW DISC
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-.nebula-grid {
+.sky-sun {
   position: absolute;
-  /* Overscan so the drift never reveals an edge. */
-  inset: -12%;
-  pointer-events: none;
-  opacity: 0.5;
-  background-image:
-    linear-gradient(rgba(126, 162, 255, 0.09) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(126, 162, 255, 0.09) 1px, transparent 1px);
-  background-size: 64px 64px;
-  -webkit-mask-image: radial-gradient(ellipse 78% 68% at 50% 32%, #000 0%, transparent 78%);
-  mask-image: radial-gradient(ellipse 78% 68% at 50% 32%, #000 0%, transparent 78%);
-  animation: gridDrift 26s linear infinite;
-  will-change: transform;
-}
-
-@keyframes gridDrift {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-64px, -64px, 0);
-  }
-}
-
-/* --- 3. Aurora — huge, slow, blurred colour fields ------------------------ */
-
-.aurora {
-  position: absolute;
+  /* Upper-right quadrant — classic sky composition */
+  top: 6%;
+  right: 12%;
+  width: 260px;
+  height: 260px;
   border-radius: 50%;
-  filter: blur(80px);
-  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--sun-color) 0%,
+    rgba(255, 220, 100, 0.3) 38%,
+    transparent 70%
+  );
+  filter: blur(28px);
+  transform: translate3d(0, var(--sc-sun-y, 0px), 0);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sunPulse 14s ease-in-out infinite alternate;
   will-change: transform, opacity;
 }
 
-.aurora--1 {
-  width: 78vmax;
-  height: 70vmax;
-  top: -30vmax;
-  left: -14vmax;
-  opacity: 0.55;
-  background:
-    radial-gradient(circle at 42% 42%, rgba(0, 207, 255, 0.6), transparent 62%),
-    radial-gradient(circle at 68% 58%, rgba(59, 130, 246, 0.42), transparent 66%);
-  animation: auroraDrift1 30s ease-in-out infinite alternate;
+@keyframes sunPulse {
+  from { opacity: 0.85; transform: translate3d(0, var(--sc-sun-y, 0px), 0) scale(1);    }
+  to   { opacity: 1;    transform: translate3d(0, var(--sc-sun-y, 0px), 0) scale(1.08); }
 }
 
-.aurora--2 {
-  width: 66vmax;
-  height: 62vmax;
-  bottom: -28vmax;
-  right: -16vmax;
-  opacity: 0.5;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(124, 58, 237, 0.55), transparent 64%),
-    radial-gradient(circle at 32% 68%, rgba(147, 51, 234, 0.42), transparent 66%);
-  animation: auroraDrift2 36s ease-in-out infinite alternate;
-}
+/* ═══════════════════════════════════════════════════════════════════════════
+   4. HORIZON DEPTH BAND
+   ═══════════════════════════════════════════════════════════════════════════ */
 
-@keyframes auroraDrift1 {
-  from {
-    transform: translate3d(-4%, -3%, 0) scale(1) rotate(0deg);
-  }
-  to {
-    transform: translate3d(8%, 6%, 0) scale(1.14) rotate(8deg);
-  }
-}
-
-@keyframes auroraDrift2 {
-  from {
-    transform: translate3d(4%, 4%, 0) scale(1.06) rotate(0deg);
-  }
-  to {
-    transform: translate3d(-7%, -5%, 0) scale(1) rotate(-7deg);
-  }
-}
-
-/* A softer, centred colour field that flows behind the hero and feature band. */
-.aurora--3 {
-  width: 62vmax;
-  height: 46vmax;
-  top: 22%;
-  left: 50%;
-  margin-left: -31vmax;
-  opacity: 0.4;
-  background:
-    radial-gradient(ellipse at 50% 50%, rgba(34, 211, 238, 0.5), transparent 62%),
-    radial-gradient(ellipse at 38% 62%, rgba(59, 130, 246, 0.35), transparent 66%),
-    radial-gradient(ellipse at 64% 40%, rgba(147, 51, 234, 0.32), transparent 64%);
-  animation: auroraWave 26s ease-in-out infinite alternate;
-}
-
-@keyframes auroraWave {
-  from {
-    transform: translate3d(-6%, -2%, 0) scale(1) rotate(-4deg);
-  }
-  to {
-    transform: translate3d(6%, 3%, 0) scale(1.1) rotate(4deg);
-  }
-}
-
-/* --- 4. Ambient glow orbs — the drifting light hugs the page -------------- */
-
-.cloud {
+.sky-horizon {
   position: absolute;
-  border-radius: 50%;
-  filter: blur(78px);
-  opacity: 0.3;
-  pointer-events: none;
-  will-change: transform, opacity, translate;
-  /* Cyan orbs drift side to side; violet orbs float up and down. */
-  animation: driftX 24s ease-in-out infinite alternate;
-  /* Scroll parallax offset smoothly tracks page scroll */
-  translate: calc(var(--scroll-y, 0px) * var(--s-factor-x, 0)) calc(var(--scroll-y, 0px) * var(--s-factor-y, 0));
-  transition: translate 0.15s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* --- 4b. Billowing Scroll Clouds that react dynamically to scroll --------- */
-.scroll-cloud-layer {
-  position: absolute;
-  width: 125vw;
-  left: -12vw;
-  pointer-events: none;
-  opacity: 0.85;
-  will-change: transform;
-  mix-blend-mode: screen;
-}
-
-.scroll-cloud-layer--1 {
-  top: 12vh;
-  transform: translate3d(var(--scroll-cloud-1-x, 0px), var(--scroll-cloud-1-y, 0px), 0) scale(var(--scroll-cloud-scale, 1));
-  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.scroll-cloud-layer--2 {
-  top: 52vh;
-  transform: translate3d(var(--scroll-cloud-2-x, 0px), var(--scroll-cloud-2-y, 0px), 0) scale(var(--scroll-cloud-scale, 1));
-  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.billowing-svg {
-  width: 100%;
-  height: 480px;
-  display: block;
-}
-
-/* Distinct hues, axes and timings so the atmosphere never looks like a loop. */
-.cloud--1 {
-  width: 520px;
-  height: 520px;
-  top: -10%;
-  left: -6%;
-  background: radial-gradient(circle, #00cfff 0%, rgba(0, 207, 255, 0) 70%);
-  animation: driftX 24s ease-in-out infinite alternate;
-  animation-delay: -4s;
-}
-
-.cloud--2 {
-  width: 460px;
-  height: 460px;
-  top: 16%;
-  right: -8%;
-  background: radial-gradient(circle, #7c3aed 0%, rgba(124, 58, 237, 0) 70%);
-  animation: driftY 28s ease-in-out infinite alternate;
-  animation-delay: -6s;
-}
-
-.cloud--3 {
-  width: 560px;
-  height: 560px;
-  bottom: -16%;
-  left: 20%;
-  background: radial-gradient(circle, #22d3ee 0%, rgba(34, 211, 238, 0) 72%);
-  animation: driftX 32s ease-in-out infinite alternate;
-  animation-delay: -12s;
-}
-
-.cloud--4 {
-  width: 400px;
-  height: 400px;
-  top: 50%;
-  left: 3%;
-  background: radial-gradient(circle, #3b82f6 0%, rgba(59, 130, 246, 0) 70%);
-  animation: driftY 22s ease-in-out infinite alternate;
-  animation-delay: -18s;
-}
-
-.cloud--5 {
-  width: 440px;
-  height: 440px;
-  bottom: 4%;
-  right: 10%;
-  background: radial-gradient(circle, #9333ea 0%, rgba(147, 51, 234, 0) 70%);
-  opacity: 0.22;
-  animation: driftY 30s ease-in-out infinite alternate;
-  animation-delay: -9s;
-}
-
-/* Side-to-side with a gentle scale for depth. */
-@keyframes driftX {
-  from {
-    transform: translate3d(-34px, 0, 0) scale(1);
-  }
-  to {
-    transform: translate3d(46px, 0, 0) scale(1.12);
-  }
-}
-
-/* Up-and-down with a gentle scale for depth. */
-@keyframes driftY {
-  from {
-    transform: translate3d(0, -36px, 0) scale(1.1);
-  }
-  to {
-    transform: translate3d(0, 42px, 0) scale(1);
-  }
-}
-
-/* Alternate direction for even-indexed orbs, so nothing marches together. */
-.cloud--even {
-  animation-direction: alternate-reverse;
-}
-
-/* --- 5. Light trails — thin, elegant streaks ------------------------------ */
-
-.beam {
-  position: absolute;
-  width: 1px;
-  height: 60vmax;
-  top: -20vmax;
-  pointer-events: none;
-  border-radius: 999px;
-  opacity: 0.3;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 36%;
   background: linear-gradient(
     180deg,
     transparent 0%,
-    rgba(0, 207, 255, 0.55) 35%,
-    rgba(124, 58, 237, 0.4) 60%,
-    transparent 100%
+    rgba(200, 230, 255, 0.18) 40%,
+    rgba(220, 240, 255, 0.35) 100%
   );
-  animation: beamPulse 12s ease-in-out infinite;
-  will-change: transform, opacity;
+  filter: blur(2px);
+  pointer-events: none;
 }
 
-.beam--1 {
-  left: 18%;
-  transform: rotate(24deg);
-  animation-delay: -2s;
+[data-theme='dark'] .sky-horizon {
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(20, 50, 100, 0.2) 40%,
+    rgba(10, 25, 60, 0.4) 100%
+  );
 }
 
-.beam--2 {
-  left: 52%;
-  height: 52vmax;
-  opacity: 0.2;
-  transform: rotate(20deg);
-  animation-delay: -6s;
+/* ═══════════════════════════════════════════════════════════════════════════
+   5. CLOUD LAYER CONTAINERS  (parallax via JS → CSS vars)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.sky-cloud-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  will-change: transform;
 }
 
-.beam--3 {
-  right: 16%;
-  height: 56vmax;
-  opacity: 0.24;
-  transform: rotate(-22deg);
-  animation-delay: -9s;
+.sky-cloud-layer--big {
+  transform: translate3d(var(--sc-big-x, 0px), var(--sc-big-y, 0px), 0);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@keyframes beamPulse {
-  0%,
-  100% {
-    opacity: 0.12;
+.sky-cloud-layer--mid {
+  transform: translate3d(var(--sc-mid-x, 0px), var(--sc-mid-y, 0px), 0);
+  transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.sky-cloud-layer--wisp {
+  transform: translate3d(0, var(--sc-wisp-y, 0px), 0);
+  transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   6. INDIVIDUAL CLOUD ELEMENTS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Base cloud ── */
+.sky-cloud {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform;
+  /* Continuous gentle horizontal drift driven by --cloud-dir (+1 or -1) */
+  animation: cloudDrift var(--cloud-dur, 90s) linear var(--cloud-delay, 0s) infinite;
+}
+
+/*
+  The drift moves each cloud across ~180 vw so it loops seamlessly.
+  --cloud-dir controls left→right (+1) or right→left (-1).
+*/
+@keyframes cloudDrift {
+  from {
+    transform: translateX(0px);
   }
-  50% {
-    opacity: 0.34;
+  to {
+    transform: translateX(calc(var(--cloud-dir, 1) * 180vw));
   }
 }
 
-/* --- 6. Floating particles ----------------------------------------------- */
+/* ── SVG fills the cloud div ── */
+.sky-cloud-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
 
-.particles {
+/* ── Large cumulus ── */
+.sky-cloud--big {
+  opacity: 0.9;
+  /* Slight vertical bob for life */
+  animation:
+    cloudDrift var(--cloud-dur, 90s) linear var(--cloud-delay, 0s) infinite,
+    cloudBob   18s ease-in-out calc(var(--cloud-delay, 0s) * -0.4) infinite alternate;
+}
+
+/* ── Mid puffier clouds ── */
+.sky-cloud--mid {
+  opacity: 0.8;
+  animation:
+    cloudDrift var(--cloud-dur, 70s) linear var(--cloud-delay, 0s) infinite,
+    cloudBob   14s ease-in-out calc(var(--cloud-delay, 0s) * -0.3) infinite alternate;
+}
+
+/* ── Wispy / cirrus ── */
+.sky-cloud--wisp {
+  height: 28px;
+  opacity: var(--wisp-opacity, 0.5);
+  /* Thin streaky gradient */
+  background:
+    radial-gradient(
+      ellipse 100% 55% at 50% 50%,
+      var(--cloud-top) 0%,
+      rgba(255, 255, 255, 0.4) 55%,
+      transparent 100%
+    );
+  border-radius: 50%;
+  filter: blur(5px);
+  animation:
+    cloudDrift var(--cloud-dur, 60s) linear var(--cloud-delay, 0s) infinite;
+}
+
+@keyframes cloudBob {
+  from { transform: translateY(-8px); }
+  to   { transform: translateY(10px); }
+}
+
+/* ── Dark-mode cloud tones ── */
+[data-theme='dark'] .sky-cloud--big,
+[data-theme='dark'] .sky-cloud--mid {
+  opacity: 0.55;
+}
+
+[data-theme='dark'] .sky-cloud--wisp {
+  opacity: 0.3;
+  filter: blur(7px);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   7. DUST MOTES / POLLEN PARTICLES
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.sky-motes {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
 
-/* ~18 motes total: enough to read as depth, far too few to cost frames. */
-.particle {
+.sky-mote {
   position: absolute;
-  width: var(--size, 3px);
-  height: var(--size, 3px);
+  width: var(--size, 2px);
+  height: var(--size, 2px);
   border-radius: 50%;
-  background: var(--tint, rgba(190, 225, 255, 0.9));
-  box-shadow: 0 0 10px 1px var(--tint, rgba(0, 207, 255, 0.6));
+  background: var(--mote-color);
   opacity: 0;
-  animation: particleDrift var(--dur, 18s) linear var(--delay, 0s) infinite;
+  animation: moteDrift var(--dur, 28s) linear var(--delay, 0s) infinite;
   will-change: transform, opacity;
 }
 
-@keyframes particleDrift {
+@keyframes moteDrift {
   0% {
     transform: translate3d(0, 0, 0);
     opacity: 0;
   }
-  12% {
-    opacity: var(--peak, 0.65);
+  10% {
+    opacity: var(--peak, 0.4);
   }
-  88% {
-    opacity: var(--peak, 0.65);
+  90% {
+    opacity: var(--peak, 0.4);
   }
   100% {
-    transform: translate3d(var(--dx, 40px), var(--dy, -160px), 0);
+    transform: translate3d(var(--dx, 40px), var(--dy, -100px), 0);
     opacity: 0;
   }
 }
 
-/* --- Responsive: fewer, cheaper effects on small screens ------------------ */
+/* ═══════════════════════════════════════════════════════════════════════════
+   RESPONSIVE
+   ═══════════════════════════════════════════════════════════════════════════ */
 
 @media (max-width: 768px) {
-  .cloud {
-    filter: blur(58px);
-    opacity: 0.24;
+  .sky-sun {
+    width: 180px;
+    height: 180px;
+    filter: blur(20px);
   }
 
-  .aurora {
-    filter: blur(64px);
-    opacity: 0.42;
-  }
+  .sky-cloud--big  { opacity: 0.8; }
+  .sky-cloud--wisp { display: none; }
 
-  .nebula-grid {
-    opacity: 0.36;
-    background-size: 52px 52px;
-  }
-
-  .beam--2 {
-    display: none;
-  }
-
-  .cloud--1 { width: 340px; height: 340px; }
-  .cloud--2 { width: 300px; height: 300px; }
-  .cloud--3 { width: 360px; height: 360px; }
-  .cloud--4 { display: none; }
-  .cloud--5 { display: none; }
+  .sky-mote:nth-child(even) { display: none; }
 }
 
 @media (max-width: 480px) {
-  /* Blur is the most expensive thing here — cut it hard on phones. */
-  .cloud {
-    filter: blur(46px);
-    opacity: 0.2;
-  }
-
-  .aurora {
-    filter: blur(50px);
-  }
-
-  .beam {
-    display: none;
-  }
-
-  .cloud--1 { width: 250px; height: 250px; }
-  .cloud--2 { width: 230px; height: 230px; }
-  .cloud--3 { width: 270px; height: 270px; }
+  .sky-sun { width: 130px; height: 130px; }
+  .sky-cloud--mid  { opacity: 0.65; }
+  .sky-cloud--wisp { display: none; }
+  .sky-motes       { display: none; }
 }
 
-/* --- Respect reduced-motion: keep the atmosphere, drop the movement ------- */
+/* ═══════════════════════════════════════════════════════════════════════════
+   REDUCED MOTION — keep the sky, drop the movement
+   ═══════════════════════════════════════════════════════════════════════════ */
 
 @media (prefers-reduced-motion: reduce) {
-  .nebula-grid,
-  .aurora,
-  .cloud,
-  .beam,
-  .particle {
+  .sky-cloud,
+  .sky-mote,
+  .sky-sun {
     animation: none !important;
   }
 
-  /* Keep the colour so the background is rich, just still. */
-  .aurora { opacity: 0.45; }
-  .cloud { opacity: 0.24; }
-  .beam { opacity: 0.16; }
-  .particle { display: none; }
+  .sky-cloud { opacity: 0.75; }
+  .sky-motes  { display: none; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   SKY AUTH PAGES — Sign In / Sign Up
+   Clean white glass card centered over the sky background
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Full-page scene wrapper ── */
+.sky-auth-scene {
+  min-height: calc(100vh - var(--nav-h, 68px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(24px, 5vw, 60px) clamp(16px, 4vw, 32px);
+}
+
+/* ── Glass card ── */
+.sky-auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: rgba(255, 255, 255, 0.90);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1.5px solid rgba(255, 255, 255, 0.98);
+  border-radius: 24px;
+  padding: clamp(28px, 5vw, 44px);
+  box-shadow:
+    0 8px 32px rgba(0, 50, 120, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.06),
+    inset 0 1px 0 rgba(255,255,255,0.8);
+}
+
+.sky-auth-card--wide {
+  max-width: 480px;
+}
+
+[data-theme='dark'] .sky-auth-card {
+  background: rgba(10, 20, 50, 0.84);
+  border-color: rgba(80, 130, 200, 0.3);
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255,255,255,0.05);
+}
+
+/* ── Logo ── */
+.sky-auth-logo {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+.sky-auth-logo img {
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  box-shadow: 0 4px 16px rgba(49, 86, 215, 0.25);
+}
+
+/* ── Tab switcher ── */
+.sky-auth-tabs {
+  display: flex;
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 24px;
+  gap: 2px;
+}
+
+.sky-auth-tab {
+  flex: 1;
+  text-align: center;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #5a6a85;
+  text-decoration: none;
+  transition: background 0.18s, color 0.18s;
+  cursor: pointer;
+  display: block;
+}
+.sky-auth-tab:hover { color: #0A1E40; }
+
+.sky-auth-tab--active {
+  background: #fff;
+  color: #0A1E40 !important;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+}
+
+[data-theme='dark'] .sky-auth-tab--active {
+  background: rgba(255,255,255,0.12);
+  color: #fff !important;
+}
+
+/* ── Heading ── */
+.sky-auth-head { margin-bottom: 20px; }
+
+.sky-auth-title {
+  font-size: clamp(1.5rem, 3vw, 1.9rem);
+  font-weight: 740;
+  letter-spacing: -0.045em;
+  color: #0A1E40;
+  margin-bottom: 4px;
+}
+
+.sky-auth-sub {
+  font-size: 0.925rem;
+  color: #526177;
+  line-height: 1.5;
+}
+
+[data-theme='dark'] .sky-auth-title { color: #e8f0fb; }
+[data-theme='dark'] .sky-auth-sub   { color: #8fa5c2; }
+
+/* ── Alerts ── */
+.sky-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  margin-bottom: 16px;
+  background: rgba(0, 102, 255, 0.07);
+  color: #1A3A6B;
+  border: 1px solid rgba(0, 102, 255, 0.18);
+}
+.sky-alert svg { flex-shrink: 0; margin-top: 1px; }
+.sky-alert--success {
+  background: rgba(34, 197, 94, 0.08);
+  color: #14532d;
+  border-color: rgba(34, 197, 94, 0.25);
+}
+.sky-alert--error {
+  background: rgba(239, 68, 68, 0.08);
+  color: #7f1d1d;
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+/* ── Form ── */
+.sky-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Re-skin the shared glass-input fields to light mode */
+.sky-auth-card .glass-input {
+  background: rgba(248, 251, 255, 0.9) !important;
+  border: 1.5px solid rgba(180, 210, 240, 0.8) !important;
+  color: #0A1E40 !important;
+  border-radius: 10px !important;
+}
+.sky-auth-card .glass-input:focus {
+  border-color: #3156d7 !important;
+  box-shadow: 0 0 0 3px rgba(49, 86, 215, 0.12) !important;
+}
+.sky-auth-card .label {
+  color: #2D4162 !important;
+  font-size: 0.85rem !important;
+  font-weight: 650 !important;
+  margin-bottom: 5px !important;
+}
+.sky-auth-card .input-icon { color: #7a93b5 !important; }
+.sky-auth-card .reveal-btn { color: #7a93b5 !important; }
+
+[data-theme='dark'] .sky-auth-card .glass-input {
+  background: rgba(10, 25, 55, 0.7) !important;
+  border-color: rgba(80, 130, 200, 0.4) !important;
+  color: #e8f0fb !important;
+}
+[data-theme='dark'] .sky-auth-card .label { color: #9ab5d4 !important; }
+
+/* ── Forgot link row ── */
+.sky-auth-forgot {
+  text-align: right;
+  margin: -4px 0 10px;
+}
+
+/* ── Submit button ── */
+.sky-auth-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  padding: 0 20px;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 680;
+  letter-spacing: -0.015em;
+  background: linear-gradient(135deg, #2448bf 0%, #3156d7 50%, #4169e1 100%);
+  color: #fff;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(49, 86, 215, 0.4);
+  transition: transform 0.18s, box-shadow 0.18s, opacity 0.18s;
+}
+.sky-auth-submit:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 24px rgba(49, 86, 215, 0.5);
+}
+.sky-auth-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* ── Footer text ── */
+.sky-auth-foot {
+  text-align: center;
+  font-size: 0.875rem;
+  color: #526177;
+  margin-top: 14px;
+}
+
+/* ── Links ── */
+.sky-link {
+  color: #2448bf;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(36, 72, 191, 0.4);
+}
+.sky-link:hover { color: #1769FF; text-decoration-color: rgba(23, 105, 255, 0.6); }
+
+/* ── Security badge ── */
+.sky-auth-security {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 0.775rem;
+  color: #7a93b5;
+}
+.sky-auth-security svg { flex-shrink: 0; color: #3156d7; }
+
+/* ── Password strength ── */
+.sky-strength-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.04);
+  margin: 4px 0 8px;
+}
+.sky-strength-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #526177;
+  margin-bottom: 8px;
+}
+.sky-strength-meter {
+  display: flex;
+  gap: 5px;
+}
+.sky-strength-step {
+  flex: 1;
+  height: 4px;
+  border-radius: 99px;
+  transition: background 0.25s, box-shadow 0.25s;
+}
+
+/* ── Requirements ── */
+.sky-reqs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.04);
+}
+.sky-req-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #7a93b5;
+  transition: color 0.2s;
+}
+.sky-req-item--met { color: #22C55E; }
+.sky-req-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  font-weight: 700;
+  font-size: 1.1em;
+}
+
+/* ── Responsive ── */
+@media (max-width: 480px) {
+  .sky-auth-card { border-radius: 16px; padding: 24px 20px; }
 }

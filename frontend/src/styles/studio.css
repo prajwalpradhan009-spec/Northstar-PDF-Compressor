@@ -21,7 +21,44 @@
 }
 #main { flex: 1; min-width: 0; }
 .studio-width { width: min(calc(100% - clamp(40px, 9vw, 144px)), var(--studio-width)); margin-inline: auto; }
-.studio-home, .studio-nav { background: var(--studio-paper); color: var(--studio-ink); }
+/* Sky shows through the home page — only sections that need a solid bg get one. */
+.studio-home { background: transparent; color: #0E2040; }
+.studio-nav   { background: var(--studio-paper); color: var(--studio-ink); }
+
+/* ── Hero text: always dark & readable against the bright sky ────────────── */
+.hero-copy h1 {
+  color: #0A1E40 !important;
+  text-shadow: 0 2px 8px rgba(255,255,255,0.7);
+}
+.hero-copy .studio-kicker {
+  color: #1A5AC7 !important;
+  text-shadow: none;
+}
+.hero-copy .studio-intro {
+  color: #2D4162 !important;
+  text-shadow: 0 1px 3px rgba(255,255,255,0.5);
+}
+.hero-copy em { color: #1769FF !important; }
+
+/* Primary CTA — solid blue */
+.studio-hero .studio-primary {
+  background: #3156d7;
+  color: #fff !important;
+  border-color: #3156d7;
+}
+
+/* Secondary CTA — white glass pill so it's visible over sky */
+.studio-hero .studio-secondary {
+  background: rgba(255, 255, 255, 0.85) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1.5px solid rgba(255,255,255,0.95) !important;
+  color: #0A1E40 !important;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+}
+.studio-hero .studio-secondary:hover {
+  background: rgba(255, 255, 255, 0.98) !important;
+}
 .studio-nav { position: sticky; top: 0; z-index: 900; border-bottom: 1px solid var(--studio-line); }
 .studio-nav-inner { min-height: 72px; display: flex; align-items: center; gap: 38px; position: relative; }
 .studio-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 1.52rem; font-weight: 750; letter-spacing: -.065em; line-height: 1; }
@@ -76,7 +113,22 @@
 .photo-print small { color:#596a81; font-size:1.7cqw; }
 .stack-chip { position:absolute; bottom:8%; right:9%; display:flex;align-items:center;gap:.65em; font-size:2.25cqw; font-weight:650; background:white; border:1px solid #d9e2df; border-radius:7px; padding:.6em 1em .6em .65em; box-shadow:0 4px 12px #1c36451b; transform:rotate(3deg); }
 .stack-chip span { display:grid; place-items:center; border-radius:50%; color:#117046; background:#d9f2e3; width:1.7em; height:1.7em; }
-.studio-toolkit, .studio-faq { background:var(--studio-soft); border-block:1px solid var(--studio-line); }
+/* Sections below the hero get a solid/semi-solid surface so they're readable */
+.studio-toolkit,
+.studio-how,
+.studio-faq {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+[data-theme='dark'] .studio-toolkit,
+[data-theme='dark'] .studio-how,
+[data-theme='dark'] .studio-faq {
+  background: rgba(10, 20, 45, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.studio-toolkit, .studio-faq { border-block:1px solid var(--studio-line); }
 .studio-toolkit, .studio-how, .studio-faq { padding-block:clamp(44px,5.3vw,76px); }
 .studio-home h2 { font-size:clamp(2.05rem,3.4vw,3rem); font-weight:700; letter-spacing:-.06em; line-height:1.08; margin-top:12px; }
 .toolkit-header { display:flex; align-items:flex-end; justify-content:space-between; gap:22px; margin-bottom:27px; }

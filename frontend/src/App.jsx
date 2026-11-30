@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 
+import CloudBackground from './components/CloudBackground';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ToastViewport from './components/ToastViewport';
@@ -38,6 +39,7 @@ function ScrollManager() {
 export default function App() {
   return (
     <>
+      <CloudBackground />
       <a className="skip-link" href="#main">Skip to main content</a>
 
       <ScrollManager />
