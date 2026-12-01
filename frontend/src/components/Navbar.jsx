@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { initials } from '../lib/format';
 import {
   ChevronDown, LayoutDashboard, LogOut, Menu,
-  Moon, Settings, Sun, X,
+  Settings, X,
 } from './icons';
 
 export default function Navbar() {
@@ -14,22 +14,13 @@ export default function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [theme, setTheme] = useState(() => {
-    return localStorage.getItem('northstar_theme') || 'light';
-  });
-
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('northstar_theme', theme);
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme((curr) => (curr === 'dark' ? 'light' : 'dark'));
-  };
+    document.documentElement.setAttribute('data-theme', 'light');
+  }, []);
 
   const userDropdownRef = useRef(null);
   const navRef = useRef(null);
@@ -84,23 +75,13 @@ export default function Navbar() {
           <img className="studio-logo" src="/compass-128.png" alt="" width="46" height="46" />NorthStar
         </Link>
         <div className={'studio-nav-links' + (menuOpen ? ' open' : '')} id="northstar-mobile-menu" onClick={() => setMenuOpen(false)}>
-          <Link to="/#toolkit">Tools</Link>
-          <Link to="/#how-it-works">How it works</Link>
-          <Link to="/#faq">FAQ</Link>
+          <Link to="/">Home</Link>
+          <Link to="/#pdf-tools">PDF tools</Link>
+          <Link to="/#image-tools">Image tools</Link>
+          <Link to="/#about">About</Link>
         </div>
         {/* Right Actions */}
         <div className="nav-actions">
-          {/* Dark / Light Mode Toggle Button */}
-          <button
-            type="button"
-            className="nav-icon-btn"
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            onClick={toggleTheme}
-          >
-            {theme === 'dark' ? <Sun style={{ width: 17, height: 17 }} /> : <Moon style={{ width: 17, height: 17 }} />}
-          </button>
-
           {loading ? (
             <span className="spinner" aria-label="Checking session" />
           ) : isAuthenticated ? (

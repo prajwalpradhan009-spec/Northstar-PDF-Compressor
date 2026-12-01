@@ -58,9 +58,13 @@ function dimensionLabel(value) {
 export default function ImageCompressor({ resize = false }) {
   const [params] = useSearchParams();
   const target = /^(20|50|100|200|500)(kb)$|^([125])(mb)$/.exec(params.get('target') || '');
+  const requestedFormat = ['jpeg', 'png', 'webp'].includes(params.get('format')) ? params.get('format') : null;
   const saved = useMemo(() => loadToolSettings('image'), []);
   const initialSettings = useMemo(() => {
     const base = saved?.settings ? { ...DEFAULT_SETTINGS, ...saved.settings } : DEFAULT_SETTINGS;
+    if (!resize && requestedFormat) {
+      return { ...base, format: requestedFormat };
+    }
     if (resize && target) {
       return { ...base, maxOutputSize: target[1] || target[3], outputSizeUnit: target[2] || target[4] };
     }
@@ -68,7 +72,7 @@ export default function ImageCompressor({ resize = false }) {
       return { ...base, maxOutputSize: '100', outputSizeUnit: 'kb' };
     }
     return base;
-  }, [resize, saved, target]);
+  }, [resize, saved, target, requestedFormat]);
 
   const { isAuthenticated, isVerified, refreshUser } = useAuth();
   const { success, error, info } = useToast();
@@ -80,6 +84,8 @@ export default function ImageCompressor({ resize = false }) {
   const [dropState, setDropState] = useState('normal');
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState(null);
+  const [comparisonUrls, setComparisonUrls] = useState({});
+  const [comparisonPosition, setComparisonPosition] = useState(50);
   const [gateOpen, setGateOpen] = useState(false);
   const pendingActionRef = useRef(null);
 
@@ -104,10 +110,14 @@ export default function ImageCompressor({ resize = false }) {
     [],
   );
 
+  useEffect(() => () => {
+    Object.values(comparisonUrls).forEach((url) => URL.revokeObjectURL(url));
+  }, [comparisonUrls]);
 
   const patchSettings = useCallback((patch) => {
     setSettings((current) => ({ ...current, ...patch }));
     setResults(null);
+    setComparisonUrls({});
   }, []);
 
   /* ---------------------------------------------------------------- *
@@ -163,6 +173,7 @@ export default function ImageCompressor({ resize = false }) {
       setDropState('success');
       setTimeout(() => setDropState('normal'), 1100);
       setResults(null);
+      setComparisonUrls({});
 
       // Read intrinsic dimensions locally — instant, no upload needed.
       accepted.forEach((item) => {
@@ -186,6 +197,7 @@ export default function ImageCompressor({ resize = false }) {
     }
     setImages((current) => current.filter((item) => item.id !== id));
     setResults(null);
+    setComparisonUrls({});
   }, []);
 
   const clearAll = useCallback(() => {
@@ -193,7 +205,7 @@ export default function ImageCompressor({ resize = false }) {
     previews.current.clear();
     setImages([]);
     setResults(null);
-
+    setComparisonUrls({});
   }, []);
 
   /* ---------------------------------------------------------------- *
@@ -230,21 +242,26 @@ export default function ImageCompressor({ resize = false }) {
 
     setBusy(true);
     setResults(null);
-
+    setComparisonUrls({});
 
     try {
       const data = await imagesApi.compress(buildForm(), controller.signal);
-
 
       // Map each result back to the file that produced it, by original name.
       const byName = new Map(images.map((item) => [item.name, item]));
       const merged = (data.results || []).map((row) => ({
         ...row,
         sourceId: byName.get(row.originalName)?.id ?? null,
-        // Decode lazily via base64ToBlob — the preview URL is cached in state
-        // so the DOM does not churn while scrolling.
       }));
 
+      const previewsBySource = {};
+      merged.forEach((row) => {
+        if (row.sourceId) {
+          previewsBySource[row.sourceId] = URL.createObjectURL(base64ToBlob(row.data, row.mime));
+        }
+      });
+      setComparisonPosition(50);
+      setComparisonUrls(previewsBySource);
       setResults({ ...data, results: merged });
 
       const saved = data.summary?.savedPercent ?? 0;
@@ -269,7 +286,6 @@ export default function ImageCompressor({ resize = false }) {
 
       setBusy(false);
       abortRef.current = null;
-
     }
   }, [images, settings, busy, isAuthenticated, isVerified, refreshUser, error, success, info, buildForm]);
 
@@ -366,6 +382,7 @@ export default function ImageCompressor({ resize = false }) {
                   setCustomWidth('');
                   setCustomHeight('');
                   setResults(null);
+                  setComparisonUrls({});
                 }}
                 disabled={busy}
               >
@@ -585,6 +602,7 @@ export default function ImageCompressor({ resize = false }) {
               {images.map((item) => {
                 const result = resultFor(item.id);
                 const url = previews.current.get(item.id);
+                const resultUrl = comparisonUrls[item.id];
                 return (
                   <li key={item.id} className="file-row">
                     <span className="file-thumb" aria-hidden="true">
@@ -640,6 +658,27 @@ export default function ImageCompressor({ resize = false }) {
                         <X />
                       </button>
                     </span>
+                    {result && url && resultUrl && (
+                      <div className="image-compare">
+                        <img className="image-compare-original" src={url} alt="" />
+                        <img
+                          className="image-compare-output"
+                          src={resultUrl}
+                          alt=""
+                          style={{ clipPath: `inset(0 ${100 - comparisonPosition}% 0 0)` }}
+                        />
+                        <span className="compare-label compare-label-original">Original · {formatBytes(item.size)}</span>
+                        <span className="compare-label compare-label-output">Processed · {formatBytes(result.compressedSize)}</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          value={comparisonPosition}
+                          onChange={(event) => setComparisonPosition(Number(event.target.value))}
+                          aria-label={`Compare original and processed ${item.name}`}
+                        />
+                      </div>
+                    )}
                   </li>
                 );
               })}

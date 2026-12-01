@@ -5,12 +5,16 @@ export default function Footer() {
 
   return (
     <footer className="footer">
+      <div className="footer-marquee" aria-hidden="true">
+        <div className="footer-marquee-track">
+          <span>COMPRESS <i>✳</i> CONVERT <i>✳</i> RESIZE <i>✳</i> MERGE <i>✳</i> MAKE IT SIMPLE <i>✳</i></span>
+          <span>COMPRESS <i>✳</i> CONVERT <i>✳</i> RESIZE <i>✳</i> MERGE <i>✳</i> MAKE IT SIMPLE <i>✳</i></span>
+        </div>
+      </div>
       <div className="footer-inner">
-        <div className="row" style={{ gap: 10 }}>
+        <div className="footer-brand">
           <img className="footer-logo" src="/logo-128.png" alt="" width="56" height="56" />
-          <span className="footer-note">
-            &copy; {year} NorthStar — PDF &amp; image tools.
-          </span>
+          <div><strong>NorthStar</strong><span className="footer-note">&copy; {year} NorthStar — PDF &amp; image tools.</span></div>
         </div>
 
         <nav className="footer-links" aria-label="Footer">

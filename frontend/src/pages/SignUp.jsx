@@ -242,7 +242,7 @@ export default function SignUp() {
 
           <div className="sky-auth-security">
             <ShieldCheck size={14} />
-            <span>Passwords encrypted with bcrypt. We never store plain text.</span>
+            <span>Passwords are hashed with bcrypt. We never store plain text.</span>
           </div>
         </div>
       </Reveal>
