@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AuthGateModal from '../components/AuthGateModal';
 import Dropzone from '../components/Dropzone';
 import Reveal from '../components/Reveal';
 import { Loader } from '../components/Loader';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { pdf as pdfApi } from '../lib/api';
 import { downloadBlob, exactBytes, formatBytes, uid } from '../lib/format';
@@ -22,12 +24,14 @@ function isPdf(file) {
 }
 
 export default function PdfMerger() {
-  const { success, error, info } = useToast();
+  const { isAuthenticated, isVerified, refreshUser } = useAuth();
+  const { success, error } = useToast();
 
   const [files, setFiles] = useState([]);
   const [state, setState] = useState('normal');
   const [merging, setMerging] = useState(false);
   const [result, setResult] = useState(null);
+  const [gateOpen, setGateOpen] = useState(false);
 
   const inputRef = useRef(null);
   const abortRef = useRef(null);
@@ -93,14 +97,17 @@ export default function PdfMerger() {
       setTimeout(() => setState('normal'), 1100);
       setResult(null);
 
-      // Read real page counts so the cards are not guessing.
-      inspect(accepted);
+      // Never upload files before the user is signed in and verified.
+      if (isAuthenticated && isVerified) {
+        inspect(accepted);
+      }
     },
-    [error],
+    [error, isAuthenticated, isVerified],
   );
 
   /** Ask the server how many pages each file actually has. */
   const inspect = useCallback(async (batch) => {
+    if (!batch?.length) return;
     const form = new FormData();
     batch.forEach((item) => form.append('files', item.file));
     try {
@@ -116,6 +123,12 @@ export default function PdfMerger() {
       // Page counts are a nicety; a failure here must not block the merge.
     }
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isVerified || !files.length) return;
+    const uninspected = files.filter((item) => item.pageCount === null);
+    if (uninspected.length) inspect(uninspected);
+  }, [isAuthenticated, isVerified, files, inspect]);
 
   const removeFile = useCallback((id) => {
     setFiles((current) => current.filter((item) => item.id !== id));
@@ -153,6 +166,10 @@ export default function PdfMerger() {
       error('Add at least two PDF files to merge.');
       return;
     }
+    if (!isAuthenticated || !isVerified) {
+      setGateOpen(true);
+      return;
+    }
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -188,6 +205,10 @@ export default function PdfMerger() {
       );
     } catch (err) {
       if (err?.name === 'AbortError') return;
+      if (err?.status === 401 || err?.status === 403) {
+        await refreshUser().catch(() => {});
+        setGateOpen(true);
+      }
       error(err.message || 'The merge failed. Please try again.');
     } finally {
 
@@ -195,7 +216,7 @@ export default function PdfMerger() {
       abortRef.current = null;
 
     }
-  }, [files, merging, error, success]);
+  }, [files, merging, isAuthenticated, isVerified, refreshUser, error, success]);
 
   const totalSize = files.reduce((sum, item) => sum + item.size, 0);
   const totalPages = files.reduce((sum, item) => sum + (item.pageCount || 0), 0);
@@ -289,7 +310,7 @@ export default function PdfMerger() {
                       <span aria-hidden="true">·</span>
                       <span>
                         {item.pageCount === null
-                          ? 'checking pages…'
+                          ? (isAuthenticated && isVerified ? 'checking pages…' : 'ready to merge')
                           : item.pageCount === 0
                             ? 'unreadable'
                             : `${item.pageCount} page${item.pageCount === 1 ? '' : 's'}`}
@@ -415,7 +436,9 @@ export default function PdfMerger() {
 
         <p className="text-dim text-sm mt-26 row" style={{ gap: 8 }}>
           <ShieldCheck style={{ width: 15, height: 15, color: 'var(--cyan)', flexShrink: 0 }} />
-          Files are validated by their actual content, held in memory, and discarded when the merge finishes.
+          {isAuthenticated && isVerified
+            ? 'Files are validated by their actual content, held in memory, and discarded when the merge finishes.'
+            : 'Arrange your PDFs locally. Sign in with a verified email when you are ready to merge.'}
         </p>
       </Reveal>
 
@@ -424,6 +447,13 @@ export default function PdfMerger() {
         This merge will be added to your{' '}
         <Link to="/dashboard" style={{ color: 'var(--blue)', fontWeight: 600 }}>dashboard</Link>.
       </p>
+
+      <AuthGateModal
+        open={gateOpen}
+        onClose={() => setGateOpen(false)}
+        toolName="the PDF Merger"
+        onAuthorized={() => runMerge()}
+      />
     </div>
   );
 }

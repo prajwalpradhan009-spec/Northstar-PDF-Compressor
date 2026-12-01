@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import AuthGateModal from '../components/AuthGateModal';
 import Dropzone from '../components/Dropzone';
 import Reveal from '../components/Reveal';
 import { Loader } from '../components/Loader';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { images as imagesApi } from '../lib/api';
+import { loadToolSettings, saveToolSettings } from '../lib/pendingSettings';
 import {
   base64ToBlob, clampInt, downloadBlob, exactBytes, formatBytes, uid,
 } from '../lib/format';
@@ -54,19 +57,35 @@ function dimensionLabel(value) {
 
 export default function ImageCompressor({ resize = false }) {
   const [params] = useSearchParams();
-  const target = /^(20|50|100|200|500)(kb)$|^([125])(mb)$/.exec(params.get('target') || '100kb');
-  const initialSettings = resize && target
-    ? { ...DEFAULT_SETTINGS, maxOutputSize: target[1] || target[3], outputSizeUnit: target[2] || target[4] }
-    : DEFAULT_SETTINGS;
+  const target = /^(20|50|100|200|500)(kb)$|^([125])(mb)$/.exec(params.get('target') || '');
+  const saved = useMemo(() => loadToolSettings('image'), []);
+  const initialSettings = useMemo(() => {
+    const base = saved?.settings ? { ...DEFAULT_SETTINGS, ...saved.settings } : DEFAULT_SETTINGS;
+    if (resize && target) {
+      return { ...base, maxOutputSize: target[1] || target[3], outputSizeUnit: target[2] || target[4] };
+    }
+    if (resize && !base.maxOutputSize) {
+      return { ...base, maxOutputSize: '100', outputSizeUnit: 'kb' };
+    }
+    return base;
+  }, [resize, saved, target]);
+
+  const { isAuthenticated, isVerified, refreshUser } = useAuth();
   const { success, error, info } = useToast();
 
   const [images, setImages] = useState([]);
   const [settings, setSettings] = useState(initialSettings);
-  const [customWidth, setCustomWidth] = useState('');
-  const [customHeight, setCustomHeight] = useState('');
+  const [customWidth, setCustomWidth] = useState(() => saved?.customWidth || '');
+  const [customHeight, setCustomHeight] = useState(() => saved?.customHeight || '');
   const [dropState, setDropState] = useState('normal');
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState(null);
+  const [gateOpen, setGateOpen] = useState(false);
+  const pendingActionRef = useRef(null);
+
+  useEffect(() => {
+    saveToolSettings('image', { settings, customWidth, customHeight });
+  }, [settings, customWidth, customHeight]);
 
   const abortRef = useRef(null);
   const previews = useRef(new Map());
@@ -199,6 +218,11 @@ export default function ImageCompressor({ resize = false }) {
       error('Add at least one image to compress.');
       return;
     }
+    if (!isAuthenticated || !isVerified) {
+      pendingActionRef.current = 'compress';
+      setGateOpen(true);
+      return;
+    }
 
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -235,6 +259,11 @@ export default function ImageCompressor({ resize = false }) {
       }
     } catch (err) {
       if (err?.name === 'AbortError') return;
+      if (err?.status === 401 || err?.status === 403) {
+        await refreshUser().catch(() => {});
+        pendingActionRef.current = 'compress';
+        setGateOpen(true);
+      }
       error(err.message || 'Compression failed. Please try again.');
     } finally {
 
@@ -242,7 +271,7 @@ export default function ImageCompressor({ resize = false }) {
       abortRef.current = null;
 
     }
-  }, [images, settings, busy, error, success, info, buildForm]);
+  }, [images, settings, busy, isAuthenticated, isVerified, refreshUser, error, success, info, buildForm]);
 
   const downloadOne = useCallback(
     (result) => {
@@ -259,6 +288,11 @@ export default function ImageCompressor({ resize = false }) {
       downloadOne(results?.results?.[0]);
       return;
     }
+    if (!isAuthenticated || !isVerified) {
+      pendingActionRef.current = 'zip';
+      setGateOpen(true);
+      return;
+    }
 
     setBusy(true);
     try {
@@ -266,11 +300,16 @@ export default function ImageCompressor({ resize = false }) {
       downloadBlob(blob, name);
       success(`Downloaded all ${images.length} images as a ZIP.`);
     } catch (err) {
+      if (err?.status === 401 || err?.status === 403) {
+        await refreshUser().catch(() => {});
+        pendingActionRef.current = 'zip';
+        setGateOpen(true);
+      }
       error(err.message || 'Could not build the ZIP archive.');
     } finally {
       setBusy(false);
     }
-  }, [busy, images.length, results, buildForm, downloadOne, success, error]);
+  }, [busy, images.length, results, isAuthenticated, isVerified, refreshUser, buildForm, downloadOne, success, error]);
 
   /* ---------------------------------------------------------------- *
    * Derived
@@ -695,9 +734,23 @@ export default function ImageCompressor({ resize = false }) {
 
         <p className="text-dim text-sm mt-26 row" style={{ gap: 8 }}>
           <ShieldCheck style={{ width: 15, height: 15, color: 'var(--cyan)', flexShrink: 0 }} />
-          Each upload is checked against its real encoding, processed in memory by Sharp, then discarded.
+          {isAuthenticated && isVerified
+            ? 'Each upload is checked against its real encoding, processed in memory by Sharp, then discarded.'
+            : 'Explore settings locally. Sign in with a verified email when you are ready to process files.'}
         </p>
       </Reveal>
+
+      <AuthGateModal
+        open={gateOpen}
+        onClose={() => setGateOpen(false)}
+        toolName={resize ? 'the Image Resizer' : 'the Image Compressor'}
+        onAuthorized={() => {
+          const action = pendingActionRef.current;
+          pendingActionRef.current = null;
+          if (action === 'zip') downloadAll();
+          else runCompress();
+        }}
+      />
     </div>
   );
 }

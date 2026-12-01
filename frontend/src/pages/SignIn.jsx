@@ -14,20 +14,17 @@ export default function SignIn() {
   }, []);
 
   const registeredEmail = location.state?.registeredEmail;
-  const passwordReset   = location.state?.passwordReset;
-  const requiredFor     = location.state?.requiredFor;
+  const passwordReset = location.state?.passwordReset;
+  const requiredFor = location.state?.requiredFor;
 
   return (
     <div className="sky-auth-scene">
       <Reveal delay={60}>
         <div className="sky-auth-card">
-
-          {/* Logo */}
           <div className="sky-auth-logo">
             <img src="/logo-128.png" alt="NorthStar" width={64} height={64} />
           </div>
 
-          {/* Tab switcher */}
           <div className="sky-auth-tabs" role="tablist" aria-label="Authentication mode">
             <span className="sky-auth-tab sky-auth-tab--active" role="tab" aria-selected="true">Sign In</span>
             <Link to="/signup" state={location.state} className="sky-auth-tab" role="tab" aria-selected="false">
@@ -40,7 +37,6 @@ export default function SignIn() {
             <p className="sky-auth-sub">Enter your credentials to access your workspace.</p>
           </div>
 
-          {/* Alerts */}
           {registeredEmail && (
             <div className="sky-alert sky-alert--success" role="status">
               <CheckCircle2 size={16} />
@@ -57,7 +53,7 @@ export default function SignIn() {
             <div className="sky-alert" role="status">
               <Lock size={16} />
               <span>
-                You need an account to use {requiredFor}. Sign in below, or{' '}
+                You need a verified account to use {requiredFor}. Sign in below, or{' '}
                 <Link className="sky-link" to="/signup" state={location.state}>create a free account</Link>.
               </span>
             </div>
@@ -69,7 +65,6 @@ export default function SignIn() {
             </div>
           )}
 
-          {/* Form */}
           <form className="sky-auth-form" onSubmit={form.submit} noValidate>
             <AuthFields
               fields={form.fields}
@@ -81,8 +76,18 @@ export default function SignIn() {
               mode="signin"
             />
 
-            <div className="sky-auth-forgot">
-              <Link className="sky-link" to="/forgot-password" state={{ email: form.fields.email }}>
+            <div className="row-between" style={{ margin: '2px 0 10px' }}>
+              <label className="check-row text-sm" style={{ color: 'var(--text-soft, #465460)' }}>
+                <input
+                  type="checkbox"
+                  name="rememberMe"
+                  checked={form.fields.rememberMe}
+                  onChange={form.onChange}
+                  disabled={form.busy}
+                />
+                <span>Keep me signed in</span>
+              </label>
+              <Link className="sky-link text-sm" to="/forgot-password" state={{ email: form.fields.email }}>
                 Forgot password?
               </Link>
             </div>
@@ -101,7 +106,6 @@ export default function SignIn() {
             </p>
           </form>
 
-          {/* Security note */}
           <div className="sky-auth-security">
             <ShieldCheck size={14} />
             <span>Sessions use secure HttpOnly cookies. Passwords hashed with bcrypt.</span>

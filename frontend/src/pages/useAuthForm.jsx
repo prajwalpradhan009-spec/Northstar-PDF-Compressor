@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
-import Reveal from '../components/Reveal';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Loader } from '../components/Loader';
+import { consumeReturnPath, saveReturnPath } from '../lib/pendingSettings';
 import { AlertCircle, Eye, EyeOff, Lock, Mail, User } from '../components/icons';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -15,7 +14,7 @@ export function AuthFields({ fields, errors, onChange, showPassword, onTogglePas
       {mode === 'signup' && (
         <div className="field">
           <label className="label" htmlFor="auth-name">
-            Full Name<span className="req" aria-hidden="true">*</span>
+            Full Name <span className="text-dim" style={{ fontWeight: 400 }}>(optional)</span>
           </label>
           <div className="input-wrap">
             <span className="input-icon" aria-hidden="true">
@@ -33,7 +32,6 @@ export function AuthFields({ fields, errors, onChange, showPassword, onTogglePas
               disabled={busy}
               aria-invalid={Boolean(errors.name)}
               aria-describedby={errors.name ? 'err-name' : undefined}
-              required
             />
           </div>
           {errors.name && (
@@ -88,7 +86,7 @@ export function AuthFields({ fields, errors, onChange, showPassword, onTogglePas
             name="password"
             type={showPassword ? 'text' : 'password'}
             className="glass-input"
-            placeholder={mode === 'signup' ? 'At least 12 characters' : '••••••••'}
+            placeholder={mode === 'signup' ? 'At least 12 characters or passphrase' : '••••••••••••'}
             autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
             value={fields.password}
             onChange={onChange}
@@ -103,7 +101,6 @@ export function AuthFields({ fields, errors, onChange, showPassword, onTogglePas
             onClick={onTogglePassword}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
             aria-pressed={showPassword}
-            tabIndex={-1}
           >
             {showPassword ? <EyeOff /> : <Eye />}
           </button>
@@ -125,11 +122,23 @@ export function useAuthForm(mode) {
   const location = useLocation();
 
   const initialEmail = location.state?.registeredEmail || location.state?.email || '';
-  const [fields, setFields] = useState({ name: '', email: initialEmail, password: '', confirmPassword: '' });
+  const [fields, setFields] = useState({
+    name: '',
+    email: initialEmail,
+    password: '',
+    confirmPassword: '',
+    acceptedTerms: false,
+    rememberMe: false,
+  });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
+  const [signupNotice, setSignupNotice] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.from) saveReturnPath(location.state.from);
+  }, [location.state?.from]);
 
   useEffect(() => {
     if (location.state?.registeredEmail) {
@@ -137,13 +146,10 @@ export function useAuthForm(mode) {
     }
   }, [location.state?.registeredEmail]);
 
-  // Where to land after a successful auth — set by the page that redirected.
-  const destination = location.state?.from || (mode === 'signup' ? '/signin' : '/dashboard');
-
   const onChange = (event) => {
-    const { name, value } = event.target;
-    setFields((current) => ({ ...current, [name]: value }));
-    // Clear a field error as soon as the user starts fixing it.
+    const { name, value, type, checked } = event.target;
+    const nextValue = type === 'checkbox' ? checked : value;
+    setFields((current) => ({ ...current, [name]: nextValue }));
     if (errors[name]) setErrors((current) => ({ ...current, [name]: undefined }));
     if (formError) setFormError('');
   };
@@ -153,8 +159,10 @@ export function useAuthForm(mode) {
 
     if (mode === 'signup') {
       const name = fields.name.trim();
-      if (!name) next.name = 'Full name is required.';
-      else if (name.length < 2) next.name = 'Full name must be at least 2 characters.';
+      if (name && name.length < 2) next.name = 'Full name must be at least 2 characters.';
+      if (!fields.acceptedTerms) {
+        next.acceptedTerms = 'Please acknowledge the Privacy Policy and Terms.';
+      }
     }
 
     const email = fields.email.trim();
@@ -162,8 +170,9 @@ export function useAuthForm(mode) {
     else if (!EMAIL_RE.test(email)) next.email = 'Please enter a valid email address.';
 
     if (!fields.password) next.password = 'Password is required.';
-    else if (mode === 'signup' && fields.password.length < 12) {
-      next.password = 'Password must be at least 12 characters.';
+    else if (mode === 'signup') {
+      if (fields.password.length < 12) next.password = 'Password must be at least 12 characters.';
+      else if (fields.password.length > 200) next.password = 'Password must be 200 characters or fewer.';
     }
 
     if (mode === 'signup') {
@@ -190,20 +199,25 @@ export function useAuthForm(mode) {
           email: fields.email.trim(),
           password: fields.password,
           confirmPassword: fields.confirmPassword,
+          acceptedTerms: fields.acceptedTerms,
         });
-        // Per the spec, signup does not sign you in — land on /signin.
-        navigate('/signin', {
-          state: { registeredEmail: fields.email.trim(), from: location.state?.from },
-          replace: true,
+        setSignupNotice({
+          email: fields.email.trim(),
+          emailSent: Boolean(data?.emailSent),
+          message: data?.message || 'Account created. Verify your email to continue.',
         });
         success(data?.message || 'Account created successfully.');
       } else {
-        const data = await signin({ email: fields.email.trim(), password: fields.password });
+        const data = await signin({
+          email: fields.email.trim(),
+          password: fields.password,
+          rememberMe: fields.rememberMe,
+        });
         success(data?.message || 'Welcome back!');
+        const destination = location.state?.from || consumeReturnPath('/dashboard');
         navigate(destination, { replace: true });
       }
     } catch (err) {
-      // Field-level messages from the server highlight the right input.
       if (err?.details && typeof err.details === 'object') {
         setErrors((current) => ({ ...current, ...err.details }));
       }
@@ -216,5 +230,16 @@ export function useAuthForm(mode) {
 
   const togglePassword = () => setShowPassword((value) => !value);
 
-  return { fields, errors, formError, busy, authLoading, showPassword, onChange, submit, togglePassword };
+  return {
+    fields,
+    errors,
+    formError,
+    signupNotice,
+    busy,
+    authLoading,
+    showPassword,
+    onChange,
+    submit,
+    togglePassword,
+  };
 }

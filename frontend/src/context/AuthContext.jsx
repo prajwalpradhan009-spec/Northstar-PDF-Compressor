@@ -4,43 +4,60 @@ import { auth as authApi, ApiError } from '../lib/api';
 const AuthContext = createContext(null);
 
 /**
- * Session state.
+ * Session state backed by an HttpOnly cookie.
  *
- * The token never exists in JavaScript — it lives in an HttpOnly cookie set by
- * the server. This context only mirrors who the server says you are.
- *
- * Sessions are deliberately tied to the page load that created them. Reloading
- * the browser must require a fresh sign-in, so the session is never restored
- * from the cookie on boot: a full page load re-mounts this provider, and that
- * mount clears the cookie. Client-side navigation keeps the provider alive, so
- * a user stays signed in while moving around the site.
+ * Probes `/api/auth/me` on mount to restore an active session across page
+ * reloads and email-verification redirects. Never stores tokens in JS.
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  // `loading` covers the initial boot handshake only, so pages do not flash the
-  // signed-out navbar before it finishes.
   const [loading, setLoading] = useState(true);
-  // Guards against a slow boot handshake clobbering a sign-in that landed first.
   const signedIn = useRef(false);
+
+  const refreshUser = useCallback(async (signal) => {
+    try {
+      const data = await authApi.me(signal);
+      if (data?.user) {
+        signedIn.current = true;
+        setUser(data.user);
+        return data.user;
+      }
+      setUser(null);
+      return null;
+    } catch (error) {
+      if (error?.name === 'AbortError') return null;
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        setUser(null);
+        return null;
+      }
+      setUser(null);
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    // Seal the load: discard whatever cookie this document inherited. This only
-    // ever runs on a real page load, which is exactly the behaviour we want.
-    // A failure still clears local state — an unreachable server must not leave
-    // the UI believing the old session is good.
     authApi
-      .logout(controller.signal)
-      .catch((error) => {
-        if (error?.name !== 'AbortError' && !(error instanceof ApiError)) {
-          console.warn('[auth] could not clear the previous session:', error?.message);
+      .me(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data?.user) {
+          signedIn.current = true;
+          setUser(data.user);
+        } else if (!signedIn.current) {
+          setUser(null);
         }
       })
-      .finally(() => {
-        if (controller.signal.aborted || signedIn.current) return;
+      .catch((error) => {
+        if (error?.name === 'AbortError' || signedIn.current) return;
+        if (!(error instanceof ApiError && error.status === 401)) {
+          console.warn('[auth] session probe failed:', error?.message);
+        }
         setUser(null);
-        setLoading(false);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
 
     return () => controller.abort();
@@ -56,12 +73,21 @@ export function AuthProvider({ children }) {
 
   const signup = useCallback(async (payload) => authApi.signup(payload), []);
 
+  const verifyEmail = useCallback(async (payload) => {
+    const data = await authApi.verifyEmail(payload);
+    if (data?.user) {
+      setUser((curr) => (curr && curr.id === data.user.id ? data.user : curr));
+    }
+    return data;
+  }, []);
+
+  const resendVerification = useCallback(async (payload) => authApi.resendVerification(payload), []);
+
   const logout = useCallback(async () => {
+    signedIn.current = false;
     try {
       await authApi.logout();
     } finally {
-      // Clear local state even if the network call failed, so the UI never
-      // leaves a user believing they are still signed in.
       setUser(null);
     }
   }, []);
@@ -72,9 +98,41 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  const deleteAccount = useCallback(async (payload) => {
+    const data = await authApi.deleteAccount(payload);
+    signedIn.current = false;
+    setUser(null);
+    return data;
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, isAuthenticated: Boolean(user), signin, signup, logout, updateProfile, setUser }),
-    [user, loading, signin, signup, logout, updateProfile],
+    () => ({
+      user,
+      loading,
+      isAuthenticated: Boolean(user),
+      isVerified: Boolean(user?.emailVerified),
+      signin,
+      signup,
+      verifyEmail,
+      resendVerification,
+      refreshUser,
+      logout,
+      updateProfile,
+      deleteAccount,
+      setUser,
+    }),
+    [
+      user,
+      loading,
+      signin,
+      signup,
+      verifyEmail,
+      resendVerification,
+      refreshUser,
+      logout,
+      updateProfile,
+      deleteAccount,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

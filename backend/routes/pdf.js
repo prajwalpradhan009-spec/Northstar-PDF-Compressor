@@ -3,9 +3,10 @@ const rateLimit = require('express-rate-limit');
 const { PDFDocument } = require('pdf-lib');
 const config = require('../config/env');
 const { pdfUpload, assertFilesAreGenuine } = require('../middleware/upload');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireVerified } = require('../middleware/auth');
 const { HttpError, sanitizeFilename, stripExtension, contentDisposition } = require('../lib/validate');
 const Activity = require('../models/Activity');
+const { devStore } = require('../lib/devStore');
 const db = require('../config/db');
 
 const router = express.Router();
@@ -45,7 +46,13 @@ function safeOutputName(files) {
 
 async function recordActivity(userId, { fileCount, inputBytes, outputBytes }) {
   // Stats must never fail a user's merge — the download already succeeded.
-  if (!userId || !db.isConnected()) return;
+  if (!userId) return;
+  if (!db.isConnected()) {
+    if (!config.isProduction) {
+      await devStore.logActivity({ userId, type: 'pdf-merge', fileCount, inputBytes, outputBytes });
+    }
+    return;
+  }
   try {
     await Activity.create({
       user: userId,
@@ -64,7 +71,7 @@ async function recordActivity(userId, { fileCount, inputBytes, outputBytes }) {
  * Multipart field: files[]  (1..PDF_MAX_FILES)
  * Optional field:    order  (JSON array of indices, for reordering)
  * ------------------------------------------------------------------ */
-router.post('/merge', uploadLimiter, requireAuth, pdfUpload, async (req, res, next) => {
+router.post('/merge', uploadLimiter, requireAuth, requireVerified, pdfUpload, async (req, res, next) => {
   try {
     assertFilesAreGenuine(req.files, { label: 'pdf', maxTotalBytes: config.pdf.maxTotalBytes });
 
@@ -129,7 +136,7 @@ router.post('/merge', uploadLimiter, requireAuth, pdfUpload, async (req, res, ne
 /* ------------------------------------------------------------------ *
  * POST /api/pdf/inspect — page counts for the upload cards
  * ------------------------------------------------------------------ */
-router.post('/inspect', uploadLimiter, requireAuth, pdfUpload, async (req, res, next) => {
+router.post('/inspect', uploadLimiter, requireAuth, requireVerified, pdfUpload, async (req, res, next) => {
   try {
     assertFilesAreGenuine(req.files, { label: 'pdf', maxTotalBytes: config.pdf.maxTotalBytes });
 

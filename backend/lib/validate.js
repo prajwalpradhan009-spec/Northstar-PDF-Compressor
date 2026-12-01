@@ -16,13 +16,14 @@ const PASSWORD_MAX = 200;
 const NAME_MIN = 2;
 const NAME_MAX = 80;
 
-function validateSignup({ name, email, password, confirmPassword }) {
+function validateSignup({ name, email, password, confirmPassword, acceptedTerms }) {
   const errors = {};
 
   const trimmedName = typeof name === 'string' ? name.trim() : '';
-  if (!trimmedName) errors.name = 'Full name is required.';
-  else if (trimmedName.length < NAME_MIN) errors.name = `Full name must be at least ${NAME_MIN} characters.`;
-  else if (trimmedName.length > NAME_MAX) errors.name = `Full name must be ${NAME_MAX} characters or fewer.`;
+  if (trimmedName) {
+    if (trimmedName.length < NAME_MIN) errors.name = `Full name must be at least ${NAME_MIN} characters.`;
+    else if (trimmedName.length > NAME_MAX) errors.name = `Full name must be ${NAME_MAX} characters or fewer.`;
+  }
 
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   if (!normalizedEmail) errors.email = 'Email is required.';
@@ -37,7 +38,14 @@ function validateSignup({ name, email, password, confirmPassword }) {
     else if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match.';
   }
 
-  return { errors, value: { name: trimmedName, email: normalizedEmail, password } };
+  if (acceptedTerms === false) {
+    errors.acceptedTerms = 'Please acknowledge the Privacy Policy and Terms to create an account.';
+  }
+
+  const fallbackName = normalizedEmail ? normalizedEmail.split('@')[0].slice(0, NAME_MAX) : 'NorthStar User';
+  const resolvedName = trimmedName || (fallbackName.length >= NAME_MIN ? fallbackName : 'NorthStar User');
+
+  return { errors, value: { name: resolvedName, email: normalizedEmail, password } };
 }
 
 function validateSignin({ email, password }) {

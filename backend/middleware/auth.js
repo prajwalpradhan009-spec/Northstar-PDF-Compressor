@@ -1,22 +1,20 @@
-const { verifyToken } = require('../lib/tokens');
+const { verifyToken, hashSessionId } = require('../lib/tokens');
 const User = require('../models/User');
+const Session = require('../models/Session');
 const { HttpError } = require('../lib/validate');
 const db = require('../config/db');
+const config = require('../config/env');
 
 /**
  * Require a valid session cookie.
  *
- * The JWT is only accepted if the user still exists and its `tokenVersion`
- * still matches, which is what lets password changes and "log out everywhere"
- * take effect immediately instead of at token expiry.
- *
- * Every tool route is behind this: the PDF merger and the image compressor are
- * account-only, so the server is the enforcement point and the client-side
- * route guard is only there to explain the redirect.
+ * The JWT is only accepted if the user still exists, its `tokenVersion` still
+ * matches, and (when `sid` is present) its persisted Session record has not
+ * been revoked or expired.
  */
 async function requireAuth(req, res, next) {
   try {
-    const token = req.cookies?.[require('../config/env').auth.cookieName];
+    const token = req.cookies?.[config.auth.cookieName];
     if (!token) throw new HttpError(401, 'You need to sign in to continue.');
 
     let payload;
@@ -29,12 +27,31 @@ async function requireAuth(req, res, next) {
       throw new HttpError(401, 'Your session is no longer valid. Please sign in again.');
     }
 
+    const sessionHash = payload.sid ? hashSessionId(payload.sid) : null;
     let user;
+
     if (db.isConnected()) {
       user = await User.findById(payload.sub);
-    } else if (process.env.NODE_ENV !== 'production') {
+      if (user && sessionHash) {
+        const session = await Session.findOne({ tokenHash: sessionHash, userId: user._id });
+        if (!session || !session.isActive()) {
+          throw new HttpError(401, 'Your session has expired or was signed out. Please sign in again.');
+        }
+        // Touch lastUsedAt periodically without delaying the request.
+        if (!session.lastUsedAt || Date.now() - session.lastUsedAt.getTime() > 60 * 1000) {
+          Session.updateOne({ _id: session._id }, { $set: { lastUsedAt: new Date() } }).catch(() => {});
+        }
+      }
+    } else if (!config.isProduction) {
       const { devStore } = require('../lib/devStore');
       user = await devStore.findById(payload.sub);
+      if (user && sessionHash) {
+        const session = await devStore.findActiveSession(sessionHash);
+        if (!session || session.userId !== user._id.toString()) {
+          throw new HttpError(401, 'Your session has expired or was signed out. Please sign in again.');
+        }
+        session.lastUsedAt = new Date();
+      }
     } else {
       throw new HttpError(503, 'The account service is temporarily unavailable. Please try again shortly.');
     }
@@ -45,11 +62,31 @@ async function requireAuth(req, res, next) {
     }
 
     req.user = user;
+    req.sessionHash = sessionHash;
     return next();
   } catch (error) {
-    if (error instanceof HttpError) return next(error);
     return next(error);
   }
 }
 
-module.exports = { requireAuth };
+/**
+ * Require a verified email address on protected file processing & download endpoints.
+ */
+function requireVerified(req, res, next) {
+  if (!req.user) {
+    return next(new HttpError(401, 'You need to sign in to continue.'));
+  }
+  const verified = Boolean(req.user.emailVerified || req.user.verifiedAt);
+  if (!verified) {
+    const err = new HttpError(
+      403,
+      'Please verify your email address before processing files.',
+      { emailVerified: false },
+    );
+    err.code = 'EMAIL_NOT_VERIFIED';
+    return next(err);
+  }
+  return next();
+}
+
+module.exports = { requireAuth, requireVerified };

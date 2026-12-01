@@ -234,4 +234,7 @@ body { background: var(--studio-soft); }
 [data-theme='light'] .dropdown, [data-theme='light'] .user-trigger, [data-theme='light'] .toast { background:#fff; color:var(--studio-ink); }
 [data-theme='light'] .toast-msg,[data-theme='light'] .dropdown-item { color:var(--studio-muted); }
 #faq.studio-faq .faq-item.open { border-color:var(--studio-line) !important; }
+.check-row { display:flex; align-items:flex-start; gap:9px; cursor:pointer; line-height:1.45; }
+.check-row input[type='checkbox'] { width:16px; height:16px; margin-top:2px; accent-color:var(--studio-solid); cursor:pointer; flex-shrink:0; }
+.auth-gate-body .seg { display:grid; grid-template-columns:1fr 1fr; }
 @media(max-width:960px) { .auth-cinematic-grid { grid-template-columns:minmax(0,1fr); } }

@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const config = require('../config/env');
 
@@ -9,23 +10,30 @@ const config = require('../config/env');
  * a session the way it could from localStorage.
  */
 
-function signToken(user) {
-  return jwt.sign(
-    {
-      sub: user._id.toString(),
-      email: user.email,
-      name: user.name,
-      // Bumping `tokenVersion` on the user immediately invalidates old cookies.
-      tv: user.tokenVersion || 0,
-    },
-    config.auth.jwtSecret,
-    {
-      algorithm: 'HS256',
-      expiresIn: `${config.auth.sessionMaxAgeDays}d`,
-      issuer: 'northstar',
-      audience: 'northstar-web',
-    },
-  );
+function hashSessionId(sessionId) {
+  return crypto.createHash('sha256').update(String(sessionId)).digest('hex');
+}
+
+function generateSessionId() {
+  return crypto.randomBytes(32).toString('base64url');
+}
+
+function signToken(user, { sessionId = null, rememberMe = false } = {}) {
+  const payload = {
+    sub: user._id.toString(),
+    email: user.email,
+    name: user.name,
+    // Bumping `tokenVersion` on the user immediately invalidates old cookies.
+    tv: user.tokenVersion || 0,
+  };
+  if (sessionId) payload.sid = sessionId;
+
+  return jwt.sign(payload, config.auth.jwtSecret, {
+    algorithm: 'HS256',
+    expiresIn: rememberMe ? `${config.auth.sessionMaxAgeDays}d` : '24h',
+    issuer: 'northstar',
+    audience: 'northstar-web',
+  });
 }
 
 function verifyToken(token) {
@@ -36,24 +44,35 @@ function verifyToken(token) {
   });
 }
 
-function cookieOptions() {
-  return {
+function cookieOptions({ rememberMe = true } = {}) {
+  const options = {
     httpOnly: true,
     secure: config.isProduction, // requires HTTPS in production
     sameSite: 'lax', // blocks cross-site POSTs while allowing normal top-level navigation
     path: '/',
-    maxAge: config.auth.maxAgeMs,
   };
+  if (rememberMe) {
+    options.maxAge = config.auth.maxAgeMs;
+  }
+  return options;
 }
 
-function setSessionCookie(res, token) {
-  res.cookie(config.auth.cookieName, token, cookieOptions());
+function setSessionCookie(res, token, { rememberMe = false } = {}) {
+  res.cookie(config.auth.cookieName, token, cookieOptions({ rememberMe }));
 }
 
 function clearSessionCookie(res) {
   // Match the same attributes as setSessionCookie, otherwise some browsers keep
   // the original cookie. maxAge 0 expires it immediately.
-  res.clearCookie(config.auth.cookieName, { ...cookieOptions(), maxAge: 0 });
+  res.clearCookie(config.auth.cookieName, { ...cookieOptions({ rememberMe: true }), maxAge: 0 });
 }
 
-module.exports = { signToken, verifyToken, setSessionCookie, clearSessionCookie, cookieOptions };
+module.exports = {
+  hashSessionId,
+  generateSessionId,
+  signToken,
+  verifyToken,
+  setSessionCookie,
+  clearSessionCookie,
+  cookieOptions,
+};

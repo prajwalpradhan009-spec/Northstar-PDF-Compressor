@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail,
-  ShieldCheck, Star,
+  AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck,
 } from '../components/icons';
 import { Loader } from '../components/Loader';
 import Reveal from '../components/Reveal';
-import TiltCard from '../components/TiltCard';
 import { auth } from '../lib/api';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -134,238 +132,229 @@ export default function ForgotPassword() {
   }[step];
 
   const subtitle = {
-    email: 'We’ll email you a secure verification code to reset your password.',
+    email: 'We’ll email you a single-use verification code to reset your password.',
     otp: `Enter the 6-digit code sent to ${email}.`,
     password: 'Your email is verified. Create a strong new password.',
-    success: 'Your password has been changed. You can now sign in with your new credentials.',
+    success: 'Your password has been changed and previous sessions were signed out.',
   }[step];
 
   return (
-    <div className="auth-cinematic-scene">
-      <div className="auth-card-column" style={{ maxWidth: 520, margin: '0 auto', width: '100%' }}>
-        <Reveal>
-          <TiltCard maxTilt={8} className="auth-tilt-wrapper">
-            <div className="auth-3d-card glass-panel">
-              <div className="auth-brand-badge-wrap">
-                <img src="/logo-128.png" alt="NorthStar" width="86" height="86" />
-              </div>
+    <div className="sky-auth-scene">
+      <Reveal delay={60}>
+        <div className="sky-auth-card sky-auth-card--wide">
+          <div className="sky-auth-logo">
+            <img src="/logo-128.png" alt="NorthStar" width={64} height={64} />
+          </div>
 
-              {/* Progress Steps */}
-              <div className="auth-steps-pill" aria-hidden="true">
-                <span className={`step-dot ${step === 'email' ? 'active' : 'done'}`}>1. Email</span>
-                <span className="step-arrow">&rarr;</span>
-                <span className={`step-dot ${step === 'otp' ? 'active' : step === 'password' || step === 'success' ? 'done' : ''}`}>2. Code</span>
-                <span className="step-arrow">&rarr;</span>
-                <span className={`step-dot ${step === 'password' ? 'active' : step === 'success' ? 'done' : ''}`}>3. Password</span>
-              </div>
+          <div className="auth-steps-pill" aria-hidden="true">
+            <span className={`step-dot ${step === 'email' ? 'active' : 'done'}`}>1. Email</span>
+            <span className="step-arrow">&rarr;</span>
+            <span className={`step-dot ${step === 'otp' ? 'active' : step === 'password' || step === 'success' ? 'done' : ''}`}>2. Code</span>
+            <span className="step-arrow">&rarr;</span>
+            <span className={`step-dot ${step === 'password' ? 'active' : step === 'success' ? 'done' : ''}`}>3. Password</span>
+          </div>
 
-              <div className="auth-head">
-                <h1 className="auth-title">{title}</h1>
-                <p className="auth-sub">{subtitle}</p>
-              </div>
+          <div className="sky-auth-head">
+            <h1 className="sky-auth-title">{title}</h1>
+            <p className="sky-auth-sub">{subtitle}</p>
+          </div>
 
-              {formError && (
-                <div className="form-alert form-alert--error mb-20" role="alert">
-                  <AlertCircle />
-                  <span>{formError}</span>
-                </div>
-              )}
-
-              {message && (
-                <div className="form-alert form-alert--success mb-20" role="status">
-                  <CheckCircle2 />
-                  <span>{message}</span>
-                </div>
-              )}
-
-              {step === 'success' ? (
-                <div className="form">
-                  <button
-                    type="button"
-                    className="galaxy-btn-primary auth-submit-btn"
-                    onClick={() => navigate('/signin', { replace: true, state: { passwordReset: true } })}
-                  >
-                    Return to Sign In &rarr;
-                  </button>
-                </div>
-              ) : (
-                <form className="form" onSubmit={submit} noValidate>
-                  {step === 'email' && (
-                    <div className="field">
-                      <label className="label" htmlFor="reset-email">
-                        Email Address<span className="req" aria-hidden="true">*</span>
-                      </label>
-                      <div className="input-wrap">
-                        <span className="input-icon" aria-hidden="true"><Mail /></span>
-                        <input
-                          id="reset-email"
-                          className="glass-input"
-                          type="email"
-                          autoComplete="email"
-                          inputMode="email"
-                          placeholder="you@example.com"
-                          value={email}
-                          onChange={(event) => {
-                            setEmail(event.target.value);
-                            setFormError('');
-                          }}
-                          disabled={busy}
-                          required
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {step === 'otp' && (
-                    <>
-                      <div className="field">
-                        <label className="label" htmlFor="reset-otp">
-                          6-Digit Verification Code<span className="req" aria-hidden="true">*</span>
-                        </label>
-                        <div className="input-wrap">
-                          <span className="input-icon" aria-hidden="true"><ShieldCheck /></span>
-                          <input
-                            id="reset-otp"
-                            className="glass-input reset-code-input"
-                            type="text"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            pattern="[0-9]{6}"
-                            maxLength={6}
-                            placeholder="000000"
-                            value={otp}
-                            onChange={(event) => {
-                              setOtp(event.target.value.replace(/\D/g, '').slice(0, 6));
-                              setFormError('');
-                            }}
-                            disabled={busy}
-                            required
-                          />
-                        </div>
-                        <p className="text-dim text-sm" style={{ marginTop: 4 }}>
-                          The code expires after {otpExpiresMinutes} minutes.
-                        </p>
-                      </div>
-
-                      <div className="auth-reset-actions">
-                        <button
-                          type="button"
-                          className="link-cyan auth-forgot-resend"
-                          onClick={resendOtp}
-                          disabled={busy || cooldownSeconds > 0}
-                        >
-                          {cooldownSeconds > 0 ? `Resend code in ${cooldownSeconds}s` : 'Resend code'}
-                        </button>
-                        <button type="button" className="link-cyan auth-forgot-resend" onClick={changeEmail} disabled={busy}>
-                          Change email
-                        </button>
-                      </div>
-                    </>
-                  )}
-
-                  {step === 'password' && (
-                    <>
-                      <div className="field">
-                        <label className="label" htmlFor="reset-password">
-                          New Password<span className="req" aria-hidden="true">*</span>
-                        </label>
-                        <div className="input-wrap">
-                          <span className="input-icon" aria-hidden="true"><Lock /></span>
-                          <input
-                            id="reset-password"
-                            className="glass-input"
-                            type={showPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
-                            minLength={12}
-                            maxLength={200}
-                            placeholder="At least 12 characters"
-                            value={newPassword}
-                            onChange={(event) => {
-                              setNewPassword(event.target.value);
-                              setFormError('');
-                            }}
-                            disabled={busy}
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="reveal-btn"
-                            onClick={() => setShowPassword((visible) => !visible)}
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            aria-pressed={showPassword}
-                          >
-                            {showPassword ? <EyeOff /> : <Eye />}
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="field">
-                        <label className="label" htmlFor="reset-confirm-password">
-                          Confirm New Password<span className="req" aria-hidden="true">*</span>
-                        </label>
-                        <div className="input-wrap">
-                          <span className="input-icon" aria-hidden="true"><Lock /></span>
-                          <input
-                            id="reset-confirm-password"
-                            className="glass-input"
-                            type={showConfirmPassword ? 'text' : 'password'}
-                            autoComplete="new-password"
-                            maxLength={200}
-                            placeholder="Enter your new password again"
-                            value={confirmPassword}
-                            onChange={(event) => {
-                              setConfirmPassword(event.target.value);
-                              setFormError('');
-                            }}
-                            disabled={busy}
-                            required
-                          />
-                          <button
-                            type="button"
-                            className="reveal-btn"
-                            onClick={() => setShowConfirmPassword((visible) => !visible)}
-                            aria-label={showConfirmPassword ? 'Hide confirmation' : 'Show confirmation'}
-                            aria-pressed={showConfirmPassword}
-                          >
-                            {showConfirmPassword ? <EyeOff /> : <Eye />}
-                          </button>
-                        </div>
-                      </div>
-                      <button type="button" className="link-cyan auth-forgot-resend" onClick={changeEmail} disabled={busy}>
-                        Start over &amp; request new code
-                      </button>
-                    </>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="galaxy-btn-primary auth-submit-btn"
-                    disabled={busy}
-                  >
-                    {busy
-                      ? <Loader text={step === 'email' ? 'Sending code…' : step === 'otp' ? 'Verifying code…' : 'Resetting password…'} />
-                      : step === 'email' ? 'Send Verification Code →' : step === 'otp' ? 'Verify Code →' : 'Update Password →'}
-                  </button>
-
-                  <p className="form-foot center">
-                    Remembered your password?{' '}
-                    <Link className="link-cyan" to="/signin">
-                      Sign In
-                    </Link>
-                  </p>
-                </form>
-              )}
-
-              <div className="auth-security-foot">
-                <ShieldCheck style={{ width: 15, height: 15, color: '#19D9FF', flexShrink: 0 }} />
-                <span>
-                  Protected by rate limiting &amp; single-use OTP codes.
-                </span>
-              </div>
+          {formError && (
+            <div className="sky-alert sky-alert--error" role="alert">
+              <AlertCircle size={16} />
+              <span>{formError}</span>
             </div>
-          </TiltCard>
-        </Reveal>
-      </div>
+          )}
+
+          {message && (
+            <div className="sky-alert sky-alert--success" role="status">
+              <CheckCircle2 size={16} />
+              <span>{message}</span>
+            </div>
+          )}
+
+          {step === 'success' ? (
+            <div className="sky-auth-form">
+              <button
+                type="button"
+                className="sky-auth-submit"
+                onClick={() => navigate('/signin', { replace: true, state: { passwordReset: true } })}
+              >
+                Return to Sign In &rarr;
+              </button>
+            </div>
+          ) : (
+            <form className="sky-auth-form" onSubmit={submit} noValidate>
+              {step === 'email' && (
+                <div className="field">
+                  <label className="label" htmlFor="reset-email">
+                    Email Address<span className="req" aria-hidden="true">*</span>
+                  </label>
+                  <div className="input-wrap">
+                    <span className="input-icon" aria-hidden="true"><Mail /></span>
+                    <input
+                      id="reset-email"
+                      className="glass-input"
+                      type="email"
+                      autoComplete="email"
+                      inputMode="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(event) => {
+                        setEmail(event.target.value);
+                        setFormError('');
+                      }}
+                      disabled={busy}
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              {step === 'otp' && (
+                <>
+                  <div className="field">
+                    <label className="label" htmlFor="reset-otp">
+                      6-Digit Verification Code<span className="req" aria-hidden="true">*</span>
+                    </label>
+                    <div className="input-wrap">
+                      <span className="input-icon" aria-hidden="true"><ShieldCheck /></span>
+                      <input
+                        id="reset-otp"
+                        className="glass-input reset-code-input"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        pattern="[0-9]{6}"
+                        maxLength={6}
+                        placeholder="000000"
+                        value={otp}
+                        onChange={(event) => {
+                          setOtp(event.target.value.replace(/\D/g, '').slice(0, 6));
+                          setFormError('');
+                        }}
+                        disabled={busy}
+                        required
+                      />
+                    </div>
+                    <p className="text-dim text-sm" style={{ marginTop: 4 }}>
+                      The code expires after {otpExpiresMinutes} minutes.
+                    </p>
+                  </div>
+
+                  <div className="auth-reset-actions">
+                    <button
+                      type="button"
+                      className="sky-link auth-forgot-resend"
+                      onClick={resendOtp}
+                      disabled={busy || cooldownSeconds > 0}
+                    >
+                      {cooldownSeconds > 0 ? `Resend code in ${cooldownSeconds}s` : 'Resend code'}
+                    </button>
+                    <button type="button" className="sky-link auth-forgot-resend" onClick={changeEmail} disabled={busy}>
+                      Change email
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {step === 'password' && (
+                <>
+                  <div className="field">
+                    <label className="label" htmlFor="reset-password">
+                      New Password<span className="req" aria-hidden="true">*</span>
+                    </label>
+                    <div className="input-wrap">
+                      <span className="input-icon" aria-hidden="true"><Lock /></span>
+                      <input
+                        id="reset-password"
+                        className="glass-input"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        minLength={12}
+                        maxLength={200}
+                        placeholder="At least 12 characters"
+                        value={newPassword}
+                        onChange={(event) => {
+                          setNewPassword(event.target.value);
+                          setFormError('');
+                        }}
+                        disabled={busy}
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="reveal-btn"
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                      >
+                        {showPassword ? <EyeOff /> : <Eye />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="field">
+                    <label className="label" htmlFor="reset-confirm-password">
+                      Confirm New Password<span className="req" aria-hidden="true">*</span>
+                    </label>
+                    <div className="input-wrap">
+                      <span className="input-icon" aria-hidden="true"><Lock /></span>
+                      <input
+                        id="reset-confirm-password"
+                        className="glass-input"
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        maxLength={200}
+                        placeholder="Enter your new password again"
+                        value={confirmPassword}
+                        onChange={(event) => {
+                          setConfirmPassword(event.target.value);
+                          setFormError('');
+                        }}
+                        disabled={busy}
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="reveal-btn"
+                        onClick={() => setShowConfirmPassword((visible) => !visible)}
+                        aria-label={showConfirmPassword ? 'Hide confirmation' : 'Show confirmation'}
+                        aria-pressed={showConfirmPassword}
+                      >
+                        {showConfirmPassword ? <EyeOff /> : <Eye />}
+                      </button>
+                    </div>
+                  </div>
+                  <button type="button" className="sky-link auth-forgot-resend" onClick={changeEmail} disabled={busy}>
+                    Start over &amp; request new code
+                  </button>
+                </>
+              )}
+
+              <button
+                type="submit"
+                className="sky-auth-submit"
+                disabled={busy}
+              >
+                {busy
+                  ? <Loader text={step === 'email' ? 'Sending code…' : step === 'otp' ? 'Verifying code…' : 'Resetting password…'} />
+                  : step === 'email' ? 'Send Verification Code →' : step === 'otp' ? 'Verify Code →' : 'Update Password →'}
+              </button>
+
+              <p className="sky-auth-foot">
+                Remembered your password?{' '}
+                <Link className="sky-link" to="/signin">Sign In</Link>
+              </p>
+            </form>
+          )}
+
+          <div className="sky-auth-security">
+            <ShieldCheck size={14} />
+            <span>Protected by rate limiting &amp; single-use OTP codes.</span>
+          </div>
+        </div>
+      </Reveal>
     </div>
   );
 }

@@ -9,6 +9,8 @@ const SALT_ROUNDS = 12;
  * @property {string} email               stored lower-cased and unique
  * @property {string} passwordHash        bcrypt digest — never a plain password
  * @property {number} tokenVersion        bump to invalidate every existing session
+ * @property {Date} verifiedAt            timestamp when email was verified
+ * @property {boolean} emailVerified
  * @property {Date} lastLoginAt
  */
 const userSchema = new mongoose.Schema(
@@ -37,7 +39,15 @@ const userSchema = new mongoose.Schema(
     },
     // Bumping this invalidates every cookie already issued for the user.
     tokenVersion: { type: Number, default: 0 },
+    emailVerified: { type: Boolean, default: false },
+    verifiedAt: { type: Date, default: null },
+    termsAcceptedAt: { type: Date, default: null },
     lastLoginAt: { type: Date, default: null },
+    emailVerificationTokenHash: { type: String, default: null, select: false },
+    emailVerificationExpiresAt: { type: Date, default: null, select: false },
+    emailVerificationRequestedAt: { type: Date, default: null, select: false },
+    emailVerificationRequestWindowAt: { type: Date, default: null, select: false },
+    emailVerificationRequestCount: { type: Number, default: 0, select: false },
     passwordResetCodeHash: { type: String, default: null, select: false },
     passwordResetExpiresAt: { type: Date, default: null, select: false },
     passwordResetAttempts: { type: Number, default: 0, select: false },
@@ -82,10 +92,13 @@ userSchema.statics.hashPassword = function hashPassword(password) {
 
 /** The only shape ever sent to the client — no hash, no token version. */
 userSchema.methods.toPublicJSON = function toPublicJSON() {
+  const isVerified = Boolean(this.emailVerified || this.verifiedAt);
   return {
     id: this._id.toString(),
     name: this.name,
     email: this.email,
+    emailVerified: isVerified,
+    verifiedAt: this.verifiedAt || null,
     createdAt: this.createdAt,
     lastLoginAt: this.lastLoginAt,
   };

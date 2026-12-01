@@ -4,9 +4,10 @@ const archiver = require('archiver');
 const sharp = require('sharp');
 const config = require('../config/env');
 const { imageUpload, assertFilesAreGenuine } = require('../middleware/upload');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireVerified } = require('../middleware/auth');
 const { HttpError, sanitizeFilename, stripExtension, contentDisposition } = require('../lib/validate');
 const Activity = require('../models/Activity');
+const { devStore } = require('../lib/devStore');
 const db = require('../config/db');
 
 const router = express.Router();
@@ -223,7 +224,13 @@ async function compressOne(file, settings) {
 }
 
 async function recordActivity(userId, { fileCount, inputBytes, outputBytes }) {
-  if (!userId || !db.isConnected()) return;
+  if (!userId) return;
+  if (!db.isConnected()) {
+    if (!config.isProduction) {
+      await devStore.logActivity({ userId, type: 'image-compress', fileCount, inputBytes, outputBytes });
+    }
+    return;
+  }
   try {
     await Activity.create({ user: userId, type: 'image-compress', fileCount, inputBytes, outputBytes });
   } catch (error) {
@@ -235,7 +242,7 @@ async function recordActivity(userId, { fileCount, inputBytes, outputBytes }) {
  * POST /api/image/compress  (JSON response with per-image results)
  * Multipart: files[] + quality/format/maxWidth/maxHeight
  * ------------------------------------------------------------------ */
-router.post('/compress', compressLimiter, requireAuth, imageUpload, async (req, res, next) => {
+router.post('/compress', compressLimiter, requireAuth, requireVerified, imageUpload, async (req, res, next) => {
   try {
     assertFilesAreGenuine(req.files, { label: 'image', maxTotalBytes: config.image.maxTotalBytes });
     const settings = parseSettings(req.body);
@@ -288,7 +295,7 @@ router.post('/compress', compressLimiter, requireAuth, imageUpload, async (req, 
 /* ------------------------------------------------------------------ *
  * POST /api/image/compress-and-zip — one archive of every result
  * ------------------------------------------------------------------ */
-router.post('/compress-and-zip', compressLimiter, requireAuth, imageUpload, async (req, res, next) => {
+router.post('/compress-and-zip', compressLimiter, requireAuth, requireVerified, imageUpload, async (req, res, next) => {
   try {
     assertFilesAreGenuine(req.files, { label: 'image', maxTotalBytes: config.image.maxTotalBytes });
     const settings = parseSettings(req.body);

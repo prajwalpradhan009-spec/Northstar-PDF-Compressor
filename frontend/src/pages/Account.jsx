@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Reveal from '../components/Reveal';
+import GlassModal from '../components/GlassModal';
 import { Loader } from '../components/Loader';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { auth as authApi } from '../lib/api';
 import { formatDate, initials, relativeTime } from '../lib/format';
 import {
-  AlertCircle, ArrowRight, CheckCircle2, LayoutDashboard, Lock, LogOut,
-  Mail, Settings as SettingsIcon, ShieldCheck, Trash, User,
+  AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, LayoutDashboard, Lock,
+  LogOut, Mail, Settings as SettingsIcon, ShieldCheck, Trash, User, X,
 } from '../components/icons';
 
 export default function Account() {
-  const { user, loading: authLoading, isAuthenticated, updateProfile, logout } = useAuth();
+  const { user, loading: authLoading, isAuthenticated, updateProfile, resendVerification, deleteAccount, logout } = useAuth();
   const { success, error, confirm } = useToast();
   const navigate = useNavigate();
 
@@ -22,11 +23,19 @@ export default function Account() {
   const [busyAction, setBusyAction] = useState('');
   const [saved, setSaved] = useState(false);
 
+  const [sessions, setSessions] = useState([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [showDeletePw, setShowDeletePw] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
   useEffect(() => {
     document.title = 'Account — NorthStar';
   }, []);
 
-  // Keep the field in sync with the server copy after the session probe lands.
   useEffect(() => {
     if (user?.name) setName(user.name);
   }, [user?.name]);
@@ -34,6 +43,23 @@ export default function Account() {
   useEffect(() => {
     if (!authLoading && !isAuthenticated) navigate('/signin', { replace: true, state: { from: '/account' } });
   }, [authLoading, isAuthenticated, navigate]);
+
+  const loadSessions = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setLoadingSessions(true);
+    try {
+      const data = await authApi.sessions();
+      setSessions(data?.sessions || []);
+    } catch {
+      setSessions([]);
+    } finally {
+      setLoadingSessions(false);
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (isAuthenticated) loadSessions();
+  }, [isAuthenticated, loadSessions]);
 
   const handleSave = async (event) => {
     event.preventDefault();
@@ -69,6 +95,38 @@ export default function Account() {
     }
   };
 
+  const handleResendVerification = async () => {
+    if (busyAction) return;
+    setBusyAction('verify');
+    try {
+      const data = await resendVerification({ email: user.email });
+      success(data?.message || 'Verification link sent to your email.');
+    } catch (err) {
+      error(err?.message || 'Could not send verification email.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const handleRevokeSession = async (sessionId) => {
+    if (busyAction) return;
+    setBusyAction(`rev-${sessionId}`);
+    try {
+      const data = await authApi.revokeSession(sessionId);
+      success('Session revoked.');
+      if (data?.revokedCurrent) {
+        await logout().catch(() => {});
+        navigate('/signin');
+        return;
+      }
+      await loadSessions();
+    } catch (err) {
+      error(err?.message || 'Could not revoke session.');
+    } finally {
+      setBusyAction('');
+    }
+  };
+
   const handleLogout = async () => {
     if (busyAction) return;
     setBusyAction('logout');
@@ -97,13 +155,34 @@ export default function Account() {
     try {
       await authApi.logoutAll();
       success('Signed out of all devices.');
-      // The local cookie is dead, so mirror that in the client immediately.
       await logout().catch(() => {});
       navigate('/signin');
     } catch (err) {
       error(err?.message || 'Could not sign out everywhere.');
     } finally {
       setBusyAction('');
+    }
+  };
+
+  const handleDeleteAccount = async (event) => {
+    event.preventDefault();
+    if (deleting) return;
+    if (!deletePassword) {
+      setDeleteError('Enter your current password to confirm account deletion.');
+      return;
+    }
+
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await deleteAccount({ currentPassword: deletePassword });
+      setDeleteOpen(false);
+      success('Your account has been permanently deleted.');
+      navigate('/');
+    } catch (err) {
+      setDeleteError(err?.message || 'Could not delete your account.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -119,8 +198,8 @@ export default function Account() {
     <div className="page page--top page--narrow">
       <Reveal className="page-head">
         <p className="eyebrow">Account</p>
-        <h1 className="page-title">Your profile &amp; session</h1>
-        <p className="page-sub">Update the name shown across NorthStar, or end your sessions.</p>
+        <h1 className="page-title">Your profile &amp; sessions</h1>
+        <p className="page-sub">Manage verification, active sessions, display name, or delete your account.</p>
       </Reveal>
 
       {/* ---------------- Identity card ---------------- */}
@@ -154,12 +233,28 @@ export default function Account() {
             <dd>{user.lastLoginAt ? relativeTime(user.lastLoginAt) : 'This session'}</dd>
           </div>
           <div className="meta-row">
-            <dt>Email verified</dt>
-            <dd>{user.emailVerified ? 'Yes' : 'Not required'}</dd>
+            <dt>Email verification</dt>
+            <dd className="row" style={{ gap: 10 }}>
+              {user.emailVerified ? (
+                <span style={{ color: '#13754A', fontWeight: 600 }}>Verified</span>
+              ) : (
+                <>
+                  <span style={{ color: '#B42318', fontWeight: 600 }}>Unverified</span>
+                  <button
+                    type="button"
+                    className="glass-button glass-button--ghost glass-button--sm"
+                    onClick={handleResendVerification}
+                    disabled={Boolean(busyAction)}
+                  >
+                    {busyAction === 'verify' ? 'Sending…' : 'Send verification email'}
+                  </button>
+                </>
+              )}
+            </dd>
           </div>
           <div className="meta-row">
-            <dt>Account type</dt>
-            <dd>Free</dd>
+            <dt>File storage</dt>
+            <dd>None (temporary processing only)</dd>
           </div>
         </dl>
       </Reveal>
@@ -251,32 +346,144 @@ export default function Account() {
         </form>
       </Reveal>
 
-      {/* ---------------- Session ---------------- */}
+      {/* ---------------- Sessions ---------------- */}
       <Reveal className="glass-panel mb-14" delay={120}>
         <h2 className="row mb-20" style={{ fontSize: '1.1rem', gap: 8 }}>
           <Lock style={{ width: 17, height: 17, color: 'var(--purple)' }} />
-          Sessions
+          Active sessions
         </h2>
 
         <div className="note mb-20">
           <ShieldCheck style={{ width: 16, height: 16, color: 'var(--cyan)', flexShrink: 0 }} />
           <span>
-            Your session lives in an HttpOnly, SameSite cookie, so no script on this page can read it.
-            Signing out everywhere invalidates every issued token.
+            Sessions use HttpOnly, SameSite cookies and rotate on sign-in. Revoking a session signs that device out immediately.
           </span>
         </div>
 
-        <div className="action-row">
+        {loadingSessions ? (
+          <div className="center" style={{ padding: '12px 0 18px' }}>
+            <Loader text="Loading sessions…" />
+          </div>
+        ) : sessions.length > 0 && (
+          <ul className="file-list mb-20" aria-label="Active sessions">
+            {sessions.map((s) => (
+              <li key={s.id} className="file-row">
+                <span className="file-meta">
+                  <span className="file-name" style={{ fontSize: '0.88rem' }}>
+                    {s.current ? 'Current session' : 'Signed-in session'}
+                    {s.rememberMe ? ' (Persistent)' : ''}
+                  </span>
+                  <span className="file-sub">
+                    <span>Active {relativeTime(s.lastUsedAt || s.createdAt)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {s.userAgent}
+                    </span>
+                  </span>
+                </span>
+                <span className="file-actions">
+                  <button
+                    type="button"
+                    className="icon-btn icon-btn--danger"
+                    onClick={() => handleRevokeSession(s.id)}
+                    disabled={Boolean(busyAction)}
+                    aria-label="Revoke session"
+                    title="Revoke session"
+                  >
+                    <X />
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="action-row" style={{ justifyContent: 'flex-start' }}>
           <button type="button" className="glass-button glass-button--ghost" onClick={handleLogout} disabled={Boolean(busyAction)}>
             <LogOut style={{ width: 16, height: 16 }} />
             {busyAction === 'logout' ? 'Signing out…' : 'Sign out'}
           </button>
-          <button type="button" className="glass-button glass-button--danger" onClick={handleLogoutAll} disabled={Boolean(busyAction)}>
-            <Trash style={{ width: 16, height: 16 }} />
+          <button type="button" className="glass-button glass-button--ghost" onClick={handleLogoutAll} disabled={Boolean(busyAction)}>
+            <LogOut style={{ width: 16, height: 16 }} />
             {busyAction === 'all' ? 'Working…' : 'Sign out everywhere'}
           </button>
         </div>
       </Reveal>
+
+      {/* ---------------- Delete account ---------------- */}
+      <Reveal className="glass-panel mb-14" delay={140}>
+        <h2 className="row mb-12" style={{ fontSize: '1.1rem', gap: 8, color: '#B42318' }}>
+          <Trash style={{ width: 17, height: 17 }} />
+          Delete account
+        </h2>
+        <p className="text-soft text-sm mb-20">
+          Permanently remove your account, active sessions, and activity metadata. You will need to enter your current password.
+        </p>
+        <button
+          type="button"
+          className="glass-button glass-button--danger"
+          onClick={() => {
+            setDeletePassword('');
+            setDeleteError('');
+            setDeleteOpen(true);
+          }}
+        >
+          <Trash style={{ width: 16, height: 16 }} />
+          Delete my account
+        </button>
+      </Reveal>
+
+      <GlassModal
+        open={deleteOpen}
+        onClose={() => !deleting && setDeleteOpen(false)}
+        labelledBy="delete-acct-title"
+      >
+        <h2 id="delete-acct-title" style={{ fontSize: '1.25rem', marginBottom: 8 }}>Confirm account deletion</h2>
+        <p className="text-soft text-sm mb-20">
+          This action permanently deletes <strong>{user.email}</strong> and its activity history. Enter your current password to continue.
+        </p>
+        {deleteError && (
+          <div className="form-alert form-alert--error mb-14" role="alert">
+            <AlertCircle />
+            <span>{deleteError}</span>
+          </div>
+        )}
+        <form className="form" onSubmit={handleDeleteAccount} noValidate>
+          <div className="field">
+            <label className="label" htmlFor="delete-acct-pw">Current password</label>
+            <div className="input-wrap">
+              <span className="input-icon" aria-hidden="true"><Lock /></span>
+              <input
+                id="delete-acct-pw"
+                type={showDeletePw ? 'text' : 'password'}
+                className="glass-input"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={deletePassword}
+                onChange={(e) => { setDeletePassword(e.target.value); setDeleteError(''); }}
+                disabled={deleting}
+                required
+              />
+              <button
+                type="button"
+                className="reveal-btn"
+                onClick={() => setShowDeletePw((v) => !v)}
+                aria-label={showDeletePw ? 'Hide password' : 'Show password'}
+              >
+                {showDeletePw ? <EyeOff /> : <Eye />}
+              </button>
+            </div>
+          </div>
+          <div className="action-row" style={{ justifyContent: 'flex-end' }}>
+            <button type="button" className="glass-button glass-button--ghost" onClick={() => setDeleteOpen(false)} disabled={deleting}>
+              Cancel
+            </button>
+            <button type="submit" className="glass-button glass-button--danger" disabled={deleting}>
+              {deleting ? <Loader text="Deleting…" /> : 'Permanently Delete'}
+            </button>
+          </div>
+        </form>
+      </GlassModal>
 
       <Reveal className="center" delay={160}>
         <Link className="link row" to="/dashboard" style={{ gap: 6, justifyContent: 'center' }}>

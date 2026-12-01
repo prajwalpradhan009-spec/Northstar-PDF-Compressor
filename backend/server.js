@@ -12,6 +12,9 @@ const pdfRouter = require('./routes/pdf');
 const imageRouter = require('./routes/image');
 const dashboardRouter = require('./routes/dashboard');
 const { uploadErrorHandler } = require('./middleware/upload');
+const { requireAuth } = require('./middleware/auth');
+const { csrfProtection, ensureCsrfCookie } = require('./middleware/csrf');
+const { deleteAccount } = require('./controllers/authController');
 const { HttpError } = require('./lib/validate');
 
 const app = express();
@@ -47,7 +50,7 @@ app.use(cors((req, callback) => {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Idempotency-Key'],
     exposedHeaders: ['Content-Disposition', 'X-Page-Count', 'X-Source-Count', 'Content-Length'],
     maxAge: 86400,
   });
@@ -102,17 +105,24 @@ db.connect();
  * API routes
  * ------------------------------------------------------------------ */
 
+app.use('/api', csrfProtection);
+
 app.use('/api/auth', authRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/pdf', pdfRouter);
 app.use('/api/image', imageRouter);
+app.delete('/api/account', requireAuth, deleteAccount);
 
 // Multer/magic-byte failures become clean 4xx JSON, never a stack trace.
 app.use('/api', uploadErrorHandler);
 
-app.get('/api/ping', (req, res) => res.json({ ok: true, time: Date.now() }));
+app.get('/api/ping', (req, res) => {
+  ensureCsrfCookie(req, res);
+  res.json({ ok: true, time: Date.now() });
+});
 
 app.get('/api/health', (req, res) => {
+  ensureCsrfCookie(req, res);
   const database = db.status();
   res.status(database === 'connected' ? 200 : 503).json({
     ok: database === 'connected',
@@ -209,6 +219,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 
   const status = err instanceof HttpError ? err.status : err?.status || err?.statusCode || 500;
   const body = { error: err?.message || 'Something went wrong on the server. Please try again.' };
+  if (err?.code && status < 500) body.code = err.code;
   if (err?.details) body.details = err.details;
 
   if (status >= 500) {

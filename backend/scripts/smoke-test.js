@@ -46,10 +46,13 @@ function cookieHeader() {
 }
 
 async function call(path, { method = 'GET', body, headers = {}, expect } = {}) {
+  const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase());
+  const csrf = isMutating ? jar.get('northstar_csrf') : null;
   const response = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       ...(cookieHeader() ? { cookie: cookieHeader() } : {}),
+      ...(csrf ? { 'x-csrf-token': csrf } : {}),
       ...headers,
     },
     body,
@@ -150,6 +153,7 @@ async function cleanup() {
     if (!db) return;
     const user = await db.collection('users').findOne({ email: EMAIL }, { projection: { _id: 1 } });
     if (!user) return;
+    await db.collection('sessions').deleteMany({ userId: user._id });
     await db.collection('activities').deleteMany({ user: user._id });
     await db.collection('users').deleteOne({ _id: user._id });
   } catch {
@@ -157,6 +161,23 @@ async function cleanup() {
   } finally {
     if (sharedMongoose) await sharedMongoose.disconnect().catch(() => {});
   }
+}
+
+async function seedVerificationToken(rawToken, { expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000) } = {}) {
+  const mg = await getMongoose();
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const result = await mg.connection.db.collection('users').updateOne(
+    { email: EMAIL },
+    {
+      $set: {
+        emailVerified: false,
+        verifiedAt: null,
+        emailVerificationTokenHash: tokenHash,
+        emailVerificationExpiresAt: expiresAt,
+      },
+    },
+  );
+  assert.equal(result.matchedCount, 1, 'smoke account must exist before seeding verification token');
 }
 
 async function seedResetCode(code, { expiresAt = new Date(Date.now() + 10 * 60 * 1000), attempts = 0 } = {}) {
@@ -313,7 +334,7 @@ async function run() {
     step('tools require auth', 'guest merge + compress both 401');
   }
 
-  /* -- signin ------------------------------------------------------ */
+  /* -- signin (unverified blocks tools with 403, then verify email) - */
   {
     const { body, setCookies } = await json('/api/auth/signin', {
       method: 'POST',
@@ -322,12 +343,47 @@ async function run() {
       expect: 200,
     });
     assert.ok(body.user.id, 'user id expected');
+    assert.equal(body.user.emailVerified, false, 'new account starts unverified');
     const session = setCookies.find((c) => c.startsWith('northstar_session='));
     assert.ok(session, 'session cookie expected');
     assert.match(session, /HttpOnly/i, 'cookie must be HttpOnly');
     assert.match(session, /SameSite=Lax/i, 'cookie must be SameSite=Lax');
     assert.ok(!/secure/i.test(session), 'dev cookie should not be Secure');
-    step('signin', 'HttpOnly + SameSite=Lax cookie set');
+
+    const blockedPdf = new FormData();
+    blockedPdf.append('files', new Blob([await makePdf(1, 'Unverified')], { type: 'application/pdf' }), 'unverified.pdf');
+    const blockedRes = await json('/api/pdf/merge', { method: 'POST', body: blockedPdf, expect: 403 });
+    assert.equal(blockedRes.body.code, 'EMAIL_NOT_VERIFIED');
+
+    const expiredVerifyToken = crypto.randomBytes(32).toString('base64url');
+    await seedVerificationToken(expiredVerifyToken, { expiresAt: new Date(Date.now() - 1000) });
+    await json('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: expiredVerifyToken }),
+      expect: 400,
+    });
+
+    const validVerifyToken = crypto.randomBytes(32).toString('base64url');
+    await seedVerificationToken(validVerifyToken);
+    const verified = await json('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: validVerifyToken }),
+      expect: 200,
+    });
+    assert.equal(verified.body.verified, true);
+    assert.equal(verified.body.user.emailVerified, true);
+
+    // Replay of single-use verification token must fail.
+    await json('/api/auth/verify-email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token: validVerifyToken }),
+      expect: 400,
+    });
+
+    step('signin + email verification', '403 unverified block, expired/replay rejected, valid token verifies');
   }
 
   /* -- email OTP password reset ------------------------------------ */
@@ -655,7 +711,7 @@ async function run() {
     step('logout-all', 'previous token rejected after tokenVersion bump');
   }
 
-  /* -- re-signin works after logout-all ---------------------------- */
+  /* -- re-signin & session listing work after logout-all ----------- */
   {
     await json('/api/auth/signin', {
       method: 'POST',
@@ -664,16 +720,43 @@ async function run() {
       expect: 200,
     });
     await json('/api/auth/me', { expect: 200 });
-    step('re-signin', 'new session valid');
+    const { body } = await json('/api/auth/sessions', { expect: 200 });
+    assert.ok(Array.isArray(body.sessions) && body.sessions.length >= 1, 'active session expected');
+    step('re-signin + sessions', `${body.sessions.length} active session listed`);
   }
 
-  /* -- logout clears the cookie ------------------------------------ */
+  /* -- logout clears the cookie and revokes session ---------------- */
   {
     const { setCookies } = await json('/api/auth/logout', { method: 'POST', expect: 200 });
     assert.ok(setCookies.some((c) => /northstar_session=;/.test(c)), 'logout should clear the cookie');
     assert.equal(jar.has('northstar_session'), false, 'cookie must be gone from the jar');
     await json('/api/auth/me', { expect: 401 });
     step('logout', 'cookie cleared, /me now 401');
+  }
+
+  /* -- account deletion requires password and deletes user --------- */
+  {
+    await json('/api/auth/signin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, password: RESET_PASSWORD }),
+      expect: 200,
+    });
+    await json('/api/auth/account', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPassword: 'WrongPassword!99' }),
+      expect: 401,
+    });
+    await json('/api/auth/account', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ currentPassword: RESET_PASSWORD }),
+      expect: 200,
+    });
+    assert.equal(jar.has('northstar_session'), false, 'account deletion must clear session cookie');
+    await json('/api/auth/me', { expect: 401 });
+    step('account deletion', 'wrong password 401, valid password deletes account and clears cookie');
   }
 
   /* -- unknown API endpoint ---------------------------------------- */
