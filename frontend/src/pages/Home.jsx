@@ -265,7 +265,7 @@ export default function Home() {
 
       <section id="security" className="brutal-section security-section" onPointerMove={trackSectionPointer}>
         <div className="studio-width security-layout">
-          <div className="security-copy"><p className="studio-kicker"><span className="kicker-rule" /> 05 / SECURITY &amp; PRIVACY</p><h2>YOUR FILES.<br />STILL YOURS.</h2><p className="section-lead">Uploads are handled in memory, and the app does not keep permanent copies of your processed files. Your dashboard stores usage activity, not file contents.</p><Link className="text-arrow" to="/privacy">Read our privacy details <ArrowRight size={16} /></Link></div>
+          <div className="security-copy"><p className="studio-kicker"><span className="kicker-rule" /> 05 / SECURITY &amp; PRIVACY</p><h2>YOUR FILES.<br /><span>STILL YOURS.</span></h2><p className="section-lead">Uploads are handled in memory, and the app does not keep permanent copies of your processed files. Your dashboard stores usage activity, not file contents.</p><Link className="text-arrow" to="/privacy">Read our privacy details <ArrowRight size={16} /></Link></div>
           <SecurityIllustration />
         </div>
       </section>

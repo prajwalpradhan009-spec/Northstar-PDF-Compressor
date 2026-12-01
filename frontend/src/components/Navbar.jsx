@@ -13,6 +13,7 @@ export default function Navbar() {
   const { success, error } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  const activeSection = location.pathname === '/' ? location.hash : null;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -75,10 +76,10 @@ export default function Navbar() {
           <img className="studio-logo" src="/compass-128.png" alt="" width="46" height="46" />NorthStar
         </Link>
         <div className={'studio-nav-links' + (menuOpen ? ' open' : '')} id="northstar-mobile-menu" onClick={() => setMenuOpen(false)}>
-          <Link to="/">Home</Link>
-          <Link to="/#pdf-tools">PDF tools</Link>
-          <Link to="/#image-tools">Image tools</Link>
-          <Link to="/#about">About</Link>
+          <Link to="/" className={activeSection === '' ? 'active' : undefined} aria-current={activeSection === '' ? 'page' : undefined}>Home</Link>
+          <Link to="/#pdf-tools" className={activeSection === '#pdf-tools' ? 'active' : undefined} aria-current={activeSection === '#pdf-tools' ? 'page' : undefined}>PDF tools</Link>
+          <Link to="/#image-tools" className={activeSection === '#image-tools' ? 'active' : undefined} aria-current={activeSection === '#image-tools' ? 'page' : undefined}>Image tools</Link>
+          <Link to="/#about" className={activeSection === '#about' ? 'active' : undefined} aria-current={activeSection === '#about' ? 'page' : undefined}>About</Link>
         </div>
         {/* Right Actions */}
         <div className="nav-actions">
