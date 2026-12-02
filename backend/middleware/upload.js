@@ -3,17 +3,21 @@ const config = require('../config/env');
 const { HttpError } = require('../lib/validate');
 
 /**
- * All uploads are held in memory only.
- *
- * Nothing is ever written to disk, so there is no temp directory to clean up
- * and no opportunity for an uploaded file to be executed, served or traversed
- * later. Multer's size/count limits are the first line of defence; the
- * `fileFilter` and the magic-byte sniffers below are the real gate.
+ * Memory-bounded Multer upload middleware with real magic-byte + `file-type`
+ * content verification. Never trusts filenames or declared Content-Type alone.
  */
 const storage = multer.memoryStorage();
 
 /** A fixed byte cost per non-file part, used for accurate total-size limits. */
 const PART_OVERHEAD_BYTES = 1024 * 1024;
+
+let fileTypeLoader = null;
+async function getFileTypeFromBuffer() {
+  if (!fileTypeLoader) {
+    fileTypeLoader = import('file-type').then((mod) => mod.fileTypeFromBuffer);
+  }
+  return fileTypeLoader;
+}
 
 function makeUploader({ maxFiles, maxFileBytes, maxTotalBytes, label }) {
   return multer({
@@ -21,15 +25,12 @@ function makeUploader({ maxFiles, maxFileBytes, maxTotalBytes, label }) {
     limits: {
       fileSize: maxFileBytes,
       files: maxFiles,
-      // Parts include the text fields alongside the files.
-      parts: maxFiles + 8,
-      fields: 24,
+      parts: maxFiles + 33,
+      fields: 32,
       fieldSize: 64 * 1024,
       headerPairs: 2000,
     },
     fileFilter(req, file, cb) {
-      // Reject on the declared MIME *and* the extension. Neither is trusted on
-      // its own — the buffer is sniffed again after upload.
       const declared = (file.mimetype || '').toLowerCase();
       const ext = (file.originalname || '').split('.').pop().toLowerCase();
       const allowed = LABELS[label];
@@ -44,45 +45,68 @@ function makeUploader({ maxFiles, maxFileBytes, maxTotalBytes, label }) {
 const LABELS = {
   pdf: { mimes: ['application/pdf', 'application/x-pdf'], exts: ['pdf'], display: 'PDF files only' },
   image: {
-    mimes: ['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/webp', 'image/x-webp'],
-    exts: ['jpg', 'jpeg', 'png', 'webp'],
-    display: 'JPG, PNG and WEBP images only',
+    mimes: [
+      'image/jpeg',
+      'image/jpg',
+      'image/pjpeg',
+      'image/png',
+      'image/webp',
+      'image/x-webp',
+      'image/avif',
+    ],
+    exts: ['jpg', 'jpeg', 'png', 'webp', 'avif'],
+    display: 'JPG, PNG, WEBP and AVIF images only',
   },
 };
 
-/* ------------------------------------------------------------------ *
- * Magic-byte sniffing — the actual file-type check.
- * A renamed .exe or a crafted .jpg is rejected here even though it
- * passed the extension and MIME filters above.
- * ------------------------------------------------------------------ */
-
 function isPdfBuffer(buffer) {
-  // "%PDF-" is required within the first 1KB; some generators emit junk first.
   const window = buffer.subarray(0, 1024).toString('latin1');
   return window.includes('%PDF-');
 }
 
-function detectImageFormat(buffer) {
-  if (buffer.length < 12) return null;
+function detectImageFormatMagic(buffer) {
+  if (!buffer || buffer.length < 12) return null;
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'jpeg';
-  if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47) {
-    // PNG magic: 89 50 4E 47 0D 0A 1A 0A
-    if (buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a) return 'png';
+  if (
+    buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47
+    && buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a
+  ) {
+    return 'png';
   }
   if (
-    buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
-    buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50
+    buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46
+    && buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50
   ) {
-    return 'webp'; // "RIFF"...."WEBP"
+    return 'webp';
+  }
+  // ISO BMFF AVIF box: bytes 4..8 == 'ftyp' and brand contains 'avif' or 'avis'
+  if (buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const headerSlice = buffer.subarray(8, Math.min(buffer.length, 64)).toString('ascii');
+    if (headerSlice.includes('avif') || headerSlice.includes('avis')) return 'avif';
   }
   return null;
 }
 
+async function detectImageFormat(buffer) {
+  try {
+    const fileTypeFromBuffer = await getFileTypeFromBuffer();
+    const detected = await fileTypeFromBuffer(buffer);
+    if (detected?.ext) {
+      const normalized = detected.ext === 'jpg' ? 'jpeg' : detected.ext;
+      if (['jpeg', 'png', 'webp', 'avif'].includes(normalized)) return normalized;
+      return null;
+    }
+  } catch {
+    // Fall back to explicit magic-byte sniffing if file-type fails on edge buffers.
+  }
+  return detectImageFormatMagic(buffer);
+}
+
 /**
- * Verify that each buffered file really is what it claims, and that the batch
- * fits the total budget. Throws an HttpError with a readable message otherwise.
+ * Verify that each buffered file really matches its claimed category and fits
+ * the total batch budget. Throws an HttpError otherwise.
  */
-function assertFilesAreGenuine(files, { label, maxTotalBytes }) {
+async function assertFilesAreGenuine(files, { label, maxTotalBytes }) {
   if (!files || files.length === 0) {
     throw new HttpError(400, `No ${label === 'pdf' ? 'PDF' : 'image'} files were uploaded.`);
   }
@@ -104,17 +128,35 @@ function assertFilesAreGenuine(files, { label, maxTotalBytes }) {
         throw new HttpError(415, `"${file.originalname}" is not a valid PDF. The file content does not match a PDF.`);
       }
     } else {
-      const detected = detectImageFormat(file.buffer);
+      const detected = await detectImageFormat(file.buffer);
       if (!detected || !config.image.allowedFormats.includes(detected)) {
         throw new HttpError(415, `"${file.originalname}" is not a valid image. ${allowed.display}.`);
       }
-      // Trust the bytes from here on, not the client's filename.
       file.detectedFormat = detected;
     }
   }
 }
 
-/** Map multer's own error codes onto clear client messages. */
+/**
+ * Validate a single image buffer without aborting an entire batch.
+ * Returns { ok: true, format } or { ok: false, error, status }.
+ */
+async function validateSingleImageFile(file) {
+  if (!file || !file.buffer || file.size === 0) {
+    return { ok: false, status: 400, error: `"${file?.originalname || 'file'}" is empty.` };
+  }
+  const detected = await detectImageFormat(file.buffer);
+  if (!detected || !config.image.allowedFormats.includes(detected)) {
+    return {
+      ok: false,
+      status: 415,
+      error: `"${file.originalname}" is not a valid supported image (${LABELS.image.display}).`,
+    };
+  }
+  file.detectedFormat = detected;
+  return { ok: true, format: detected };
+}
+
 function uploadErrorHandler(err, req, res, next) { // eslint-disable-line no-unused-vars
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
@@ -131,7 +173,7 @@ function uploadErrorHandler(err, req, res, next) { // eslint-disable-line no-unu
     return res.status(400).json({ error: 'The upload could not be processed.' });
   }
   if (err instanceof HttpError) {
-    return res.status(err.status).json({ error: err.message, details: err.details });
+    return res.status(err.status).json({ error: err.message, details: err.details, ...(err.code ? { code: err.code } : {}) });
   }
   return next(err);
 }
@@ -150,7 +192,6 @@ const uploadImageFiles = makeUploader({
   maxTotalBytes: config.image.maxTotalBytes + PART_OVERHEAD_BYTES,
 });
 
-/** Wrappers that tag the request so the error handler knows which limits apply. */
 const pdfUpload = (req, res, next) => { req.uploadLabel = 'pdf'; uploadPdfFiles(req, res, next); };
 const imageUpload = (req, res, next) => { req.uploadLabel = 'image'; uploadImageFiles(req, res, next); };
 
@@ -159,6 +200,7 @@ module.exports = {
   imageUpload,
   uploadErrorHandler,
   assertFilesAreGenuine,
+  validateSingleImageFile,
   isPdfBuffer,
   detectImageFormat,
   LABELS,

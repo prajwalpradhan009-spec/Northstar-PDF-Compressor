@@ -9,6 +9,7 @@ import './styles/theme.css';
 import './styles/background.css';
 import './styles/components.css';
 import './styles/studio.css';
+import './styles/image-compressor.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

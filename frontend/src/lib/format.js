@@ -73,6 +73,7 @@ const EXT_BY_MIME = {
   'image/jpg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
+  'image/avif': 'avif',
 };
 
 export function extensionFor(mime, fallbackName = 'image') {

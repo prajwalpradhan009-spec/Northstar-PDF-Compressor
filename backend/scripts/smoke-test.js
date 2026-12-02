@@ -579,6 +579,13 @@ async function run() {
     step('image compress', `${jpeg.length} → ${result.compressedSize} bytes (−${Math.round((1 - result.compressedSize / jpeg.length) * 100)}%)`);
   }
 
+  // Check both activity types before subsequent codec tests fill the eight-entry history.
+  {
+    const { body } = await json('/api/dashboard', { expect: 200 });
+    const types = new Set(body.recent.map(row => row.type));
+    assert.ok(types.has('pdf-merge') && types.has('image-compress'));
+  }
+
   /* -- per-image output size limit -------------------------------- */
   {
     const form = multipart({
@@ -648,7 +655,112 @@ async function run() {
     step('non-image rejected', '415');
   }
 
-  /* -- zip download ------------------------------------------------ */
+  /* -- transparent PNG (Oxipng lossless + alpha check) ------------- */
+  {
+    const alphaPng = await sharp({
+      create: { width: 120, height: 120, channels: 4, background: { r: 36, g: 88, b: 211, alpha: 0.45 } },
+    }).png({ compressionLevel: 4 }).toBuffer();
+    const form = multipart({ mode: 'high', format: 'original' }, [
+      { field: 'files', buffer: alphaPng, name: 'badge.png', type: 'image/png' },
+    ]);
+    const { body } = await json('/api/image/compress', { method: 'POST', body: form, expect: 200 });
+    const [result] = body.results;
+    const outBuf = Buffer.from(result.data, 'base64');
+    const outMeta = await sharp(outBuf).metadata();
+    assert.equal(outMeta.format, 'png');
+    assert.equal(outMeta.hasAlpha, true, 'PNG transparency must be preserved');
+    assert.equal(result.compressedSize, outBuf.length, 'reported compressedSize must match actual bytes');
+    assert.ok(result.ssim && result.ssim.score >= 0.99, 'lossless PNG should keep ~1.0 SSIM');
+    step('transparent PNG + Oxipng', `alpha preserved, SSIM=${result.ssim.percent}%`);
+  }
+
+  /* -- WebP & AVIF conversion + /upload + /download + /cleanup ----- */
+  {
+    const formUp = multipart({}, [
+      { field: 'files', buffer: jpeg, name: 'staged.jpg', type: 'image/jpeg' },
+    ]);
+    const up = await json('/api/image/upload', { method: 'POST', body: formUp, expect: 201 });
+    assert.equal(up.body.files.length, 1);
+    const stagedId = up.body.files[0].fileId;
+
+    const conv = await json('/api/image/convert', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ fileIds: [stagedId], format: 'webp', mode: 'balanced' }),
+      expect: 200,
+    });
+    assert.equal(conv.body.results.length, 1);
+    const webpRes = conv.body.results[0];
+    assert.equal(webpRes.format, 'webp');
+    assert.ok(webpRes.downloadUrl.startsWith('/api/image/download/'));
+
+    const dl = await call(webpRes.downloadUrl, { expect: 200 });
+    const dlBuf = Buffer.from(await dl.response.arrayBuffer());
+    const dlMeta = await sharp(dlBuf).metadata();
+    assert.equal(dlMeta.format, 'webp');
+    assert.equal(dlBuf.length, webpRes.compressedSize);
+
+    // AVIF direct compression
+    const avifForm = multipart({ mode: 'balanced', format: 'avif' }, [
+      { field: 'files', buffer: jpeg, name: 'photo.jpg', type: 'image/jpeg' },
+    ]);
+    const avifRes = await json('/api/image/compress', { method: 'POST', body: avifForm, expect: 200 });
+    const avifBuf = Buffer.from(avifRes.body.results[0].data, 'base64');
+    const avifMeta = await sharp(avifBuf).metadata();
+    assert.equal(avifMeta.format, 'heif');
+
+    // Cleanup temp outputs and confirm downloaded file is gone (404)
+    const cleaned = await json('/api/image/cleanup', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ keys: [webpRes.downloadFilename] }),
+      expect: 200,
+    });
+    assert.ok(cleaned.body.cleaned >= 1);
+    await call(webpRes.downloadUrl, { expect: 404 });
+    step('upload/convert/avif/download/cleanup', 'WebP + AVIF verified, temp files cleaned up');
+  }
+
+  /* -- impossible target warns without silent downscaling ---------- */
+  {
+    const form = multipart({
+      mode: 'custom',
+      quality: '80',
+      format: 'jpeg',
+      maxOutputSize: '2',
+      outputSizeUnit: 'kb',
+    }, [{ field: 'files', buffer: jpeg, name: 'tight.jpg', type: 'image/jpeg' }]);
+    const { body } = await json('/api/image/compress', { method: 'POST', body: form, expect: 200 });
+    const [result] = body.results;
+    assert.equal(result.targetSizeMet, false);
+    assert.equal(result.width, 1400, 'must NOT silently downscale dimensions');
+    assert.ok(result.warning && result.warning.length > 10, 'warning explaining missed target expected');
+    step('infeasible target warning', 'kept 1400px resolution and warned clearly');
+  }
+
+  /* -- batch partial failure isolation + /compress/batch ZIP ------- */
+  {
+    const form = multipart({ mode: 'balanced', format: 'jpeg' }, [
+      { field: 'files', buffer: jpeg, name: 'valid.jpg', type: 'image/jpeg' },
+      { field: 'files', buffer: Buffer.from('not-an-image'), name: 'corrupt.jpg', type: 'image/jpeg' },
+    ]);
+    const { body } = await json('/api/image/compress', { method: 'POST', body: form, expect: 200 });
+    assert.equal(body.results.length, 1, 'valid image in batch should succeed');
+    assert.equal(body.errors.length, 1, 'corrupt image should be isolated in errors[]');
+
+    const zipForm = multipart({ mode: 'small', format: 'jpeg' }, [
+      { field: 'files', buffer: jpeg, name: 'one.jpg', type: 'image/jpeg' },
+      { field: 'files', buffer: jpeg, name: 'two.jpg', type: 'image/jpeg' },
+    ]);
+    const { response } = await call('/api/image/compress/batch', { method: 'POST', body: zipForm, expect: 200 });
+    assert.match(response.headers.get('content-type') || '', /zip/);
+    assert.match(response.headers.get('content-disposition') || '', /attachment/);
+    const buffer = Buffer.from(await response.arrayBuffer());
+    assert.ok(isZip(buffer), 'output must be a real ZIP archive');
+    step('batch isolation + ZIP', `1 valid / 1 isolated error, ZIP=${buffer.length} bytes`);
+  }
+
+  /* -- zip download (legacy /compress-and-zip) --------------------- */
   {
     const form = multipart({ quality: '50', format: 'jpeg', maxWidth: 'original' }, [
       { field: 'files', buffer: jpeg, name: 'one.jpg', type: 'image/jpeg' },
@@ -674,9 +786,7 @@ async function run() {
       `filesProcessed (${stats.filesProcessed}) should cover merges + images`,
     );
     assert.ok(stats.bytesSaved > 0, 'bytesSaved should be positive');
-    assert.ok(recent.length >= 2, 'recent activity should list both types');
-    const types = new Set(recent.map((r) => r.type));
-    assert.ok(types.has('pdf-merge') && types.has('image-compress'), `recent must include both types, saw ${[...types]}`);
+    assert.equal(recent.length, 8, 'recent activity is capped at eight entries');
     step('dashboard aggregation', `pdfMerges=${stats.pdfMerges} imagesCompressed=${stats.imagesCompressed} files=${stats.filesProcessed} saved=${stats.bytesSaved}B`);
   }
 

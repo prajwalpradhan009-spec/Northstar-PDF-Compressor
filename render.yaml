@@ -23,8 +23,9 @@ services:
     # devDependencies — where Vite lives. Without it, `vite build` fails with
     # "vite: not found" and the deploy never produces dist/.
     buildCommand: >-
-      npm install --prefix backend
-      && npm install --include=dev --prefix frontend
+      npm ci --include=optional --prefix backend
+      && npm run test:image --prefix backend
+      && npm ci --include=dev --prefix frontend
       && npm run build --prefix frontend
     startCommand: npm start --prefix backend
     healthCheckPath: /api/health
@@ -95,3 +96,10 @@ services:
 
       - key: IMAGE_MAX_DIMENSION_PX
         value: "8000"
+
+      - key: SHARP_CONCURRENCY
+        value: "1"
+      - key: IMAGE_MAX_MEGAPIXELS
+        value: "16"
+      - key: IMAGE_TIMEOUT_SECONDS
+        value: "60"

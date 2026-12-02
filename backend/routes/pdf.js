@@ -73,7 +73,7 @@ async function recordActivity(userId, { fileCount, inputBytes, outputBytes }) {
  * ------------------------------------------------------------------ */
 router.post('/merge', uploadLimiter, requireAuth, requireVerified, pdfUpload, async (req, res, next) => {
   try {
-    assertFilesAreGenuine(req.files, { label: 'pdf', maxTotalBytes: config.pdf.maxTotalBytes });
+    await assertFilesAreGenuine(req.files, { label: 'pdf', maxTotalBytes: config.pdf.maxTotalBytes });
 
     const order = requestedOrder(req, req.files.length);
     const ordered = order ? order.map((index) => req.files[index]) : req.files;
@@ -138,7 +138,7 @@ router.post('/merge', uploadLimiter, requireAuth, requireVerified, pdfUpload, as
  * ------------------------------------------------------------------ */
 router.post('/inspect', uploadLimiter, requireAuth, requireVerified, pdfUpload, async (req, res, next) => {
   try {
-    assertFilesAreGenuine(req.files, { label: 'pdf', maxTotalBytes: config.pdf.maxTotalBytes });
+    await assertFilesAreGenuine(req.files, { label: 'pdf', maxTotalBytes: config.pdf.maxTotalBytes });
 
     const results = [];
     for (const file of req.files) {

@@ -13,8 +13,7 @@
 # NorthStar — PDF & Image Tools
 
 A glassmorphism web app for merging PDFs and compressing images, with real accounts,
-a usage dashboard, and a Node/Express + MongoDB backend that never writes your
-files to disk.
+a usage dashboard, and a Node/Express + MongoDB backend. The image service uses private, expiring temporary files.
 
 ```
 NORTHSTAR PDF COMPRASSOR
@@ -28,7 +27,7 @@ NORTHSTAR PDF COMPRASSOR
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `/`                 | Landing page: hero, feature grid, how-it-works, FAQ                                                                           |
 | `/pdf-merge` (`/pdf-merger`) | **Account required.** Drag up to 20 PDFs, reorder them, merge, download                                                       |
-| `/image-compress` (`/image-compressor`) | **Account required.** Compress JPG/PNG/WEBP with quality, max dimensions and optional per-image KB/MB limit; preview and download individually or as a ZIP |
+| `/image-compress` (`/image-compressor`) | Prepare images locally, then sign in to compress JPEG, PNG, WebP and AVIF, compare originals with outputs, and download images or a ZIP |
 | `/privacy`, `/terms`, `/help` | Public policy, support and file-handling information |
 | `/signin`           | Email + password sign-in                                                                                                      |
 | `/signup`           | Create an account (live validation, password strength meter)                                                                  |
@@ -178,10 +177,20 @@ If email delivery fails for an account, the response remains generic to avoid
 account enumeration; the server logs the provider and delivery error. Set email
 credentials only on the API service; never prefix them with `VITE_`.
 
-The Blueprint limits uploads to 5 PDFs at 10 MB each and 5 images at 5 MB each
-to reduce in-memory processing pressure on the free API plan. The matching
-`VITE_*` variables keep the frontend limits aligned. Increase both frontend
-and backend limits together only when the API plan has sufficient memory.
+The Blueprint accepts up to five images of 5 MB each and 16 megapixels per image.
+The browser reads these limits from the API. Each service instance runs one image
+batch at a time with up to three waiting requests. Encoding runs in an interruptible
+child process. The defaults are one Sharp thread, a 12 MB Sharp cache, a 60-second
+per-image deadline and a 256 MB temporary-file budget. Use `SHARP_CONCURRENCY`,
+`IMAGE_TIMEOUT_SECONDS` and `IMAGE_TEMP_MAX_MB` to tune these limits. Outputs
+expire after `IMAGE_TEMP_TTL_MINUTES` (60 by default). Restarts invalidate downloads.
+
+The image engine uses Sharp's MozJPEG, WebP and AVIF codecs and the bundled
+single-threaded Oxipng WASM codec. The Render build runs the codec tests on its
+own host before Vite builds the UI. Target sizes use decimal units. Presets
+bound the quality search, which encodes each candidate from the original. PNG
+stays lossless. The optional SSIM estimate compares resized grayscale previews
+on a white background and does not measure perceived clarity.
 
 The health endpoint returns HTTP 503 until MongoDB is connected. Verify it at
 `https://<actual-api-service>.onrender.com/api/health` after setting the real
@@ -207,14 +216,23 @@ run creates a throwaway account and deletes it afterwards.
 Two browser checks drive real pages in headless Chrome, with the dev server up:
 
 ```bash
-npm run test:gate --prefix backend   # account gate + refresh forces re-login
+npm run test:gate --prefix backend   # guest processing gate + session restoration
 npm run test:faq  --prefix backend   # Home FAQ accordion opens and stays exclusive
 ```
 
-Both talk to the DevTools protocol through Node's built-in `WebSocket`, so there is
-nothing extra to install. `test:gate` covers the journey end to end: a signed-out
-visitor is redirected to sign-in, signing in returns them to the tool they asked for,
-a client-side hop stays signed in, and a reload signs them out again.
+The browser checks use Node's WebSocket and Chrome DevTools. The gate test checks
+public preview, authenticated processing, session restoration and logout. To run
+the compressor-specific tests, build the frontend and run:
+
+```bash
+npm run build
+npm run test:image --prefix backend
+npm run test:image:browser --prefix backend
+```
+
+The last command uses a disposable browser profile, an in-memory verified
+account and a local Express server. Set `CHROME_PATH` to your Chromium or
+Chrome executable when it is outside the default Windows installation path.
 
 ## API
 
@@ -240,8 +258,13 @@ a client-side hop stays signed in, and a reload signs them out again.
 | ------ | ----------------------------- | ---- | ------------------------------------------------------------------------ |
 | POST   | `/api/pdf/merge`              | ✔    | `files[]` + optional `order`. Returns a PDF blob with `X-Page-Count`.    |
 | POST   | `/api/pdf/inspect`            | ✔    | Page counts for the upload cards.                                        |
-| POST   | `/api/image/compress`         | ✔    | `files[]` + `quality/format/maxWidth/maxHeight`, optional `maxOutputSize/outputSizeUnit`. Returns base64 results. |
-| POST   | `/api/image/compress-and-zip` | ✔    | Same input, streams a ZIP.                                               |
+| POST | `/api/image/upload` | ✔ | Stage validated inputs and return owner-scoped file IDs. |
+| POST | `/api/image/compress` | ✔ | Submit multipart `files` or JSON `fileIds` with encoding settings. Returns measured results and protected download URLs. Legacy callers receive inline base64. Use `responseMode=download` to omit it. |
+| POST | `/api/image/convert` | ✔ | Convert uploaded or staged images to a specified output format. |
+| POST | `/api/image/compress/batch` | ✔ | Compress inputs to ZIP, or stream already generated files using `{outputs: [{key, name}]}`. |
+| POST | `/api/image/compress-and-zip` | ✔ | Existing ZIP endpoint. |
+| GET | `/api/image/download/:filename` | ✔ | Stream an owned temporary output. |
+| DELETE | `/api/image/cleanup` | ✔ | Remove the caller's temporary files, optionally restricted to `keys`. |
 | GET    | `/api/image/limits`           | –    | Server-side limits, so the UI cannot drift.                              |
 | GET    | `/api/health`                 | –    | Config + database status.                                                |
 
@@ -259,9 +282,7 @@ a client-side hop stays signed in, and a reload signs them out again.
 - **The tools are account-only** and the API enforces it: `/api/pdf/merge`,
   `/api/pdf/inspect`, `/api/image/compress` and `/api/image/compress-and-zip` all
   run behind `requireAuth`, so bypassing the client route guard gains nothing.
-- **Uploads** are held in memory only. Every file is checked by extension, MIME
-  type _and_ magic bytes; images are decoded by Sharp inside a sandboxed libvips
-  with a pixel-count limit to blunt decompression bombs.
+- **Uploads** are bounded by file count and byte limits. The image service validates file signatures and dimensions before encoding. Staged files and outputs use randomly generated names in a private temporary directory.
 - **Validation** is redone on the server. The client can send any value — quality,
   dimensions, reorder permutations — and it is clamped or rejected before use.
 - **Headers**: `nosniff`, `X-Frame-Options: DENY`, `no-referrer`, a locked-down

@@ -1,47 +1,79 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import AuthGateModal from '../components/AuthGateModal';
 import Dropzone from '../components/Dropzone';
 import Reveal from '../components/Reveal';
 import { Loader } from '../components/Loader';
+import CompressionSettings from '../components/image/CompressionSettings';
+const ImageCompareModal = lazy(() => import('../components/image/ImageCompareModal'));
+import ImageResultList from '../components/image/ImageResultList';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { images as imagesApi } from '../lib/api';
 import { loadToolSettings, saveToolSettings } from '../lib/pendingSettings';
 import {
-  base64ToBlob, clampInt, downloadBlob, exactBytes, formatBytes, uid,
+  downloadBlob, exactBytes, formatBytes, uid,
 } from '../lib/format';
 import {
-  Archive, CheckCircle2, Download, FileImage, Info, Settings as SettingsIcon,
-  ShieldCheck, Trash, Upload, X, Zap,
+  Archive, CheckCircle2, Download, Eye, ShieldCheck,
+  Trash, Upload, X, Zap,
 } from '../components/icons';
 
-/* Mirror of the server-side limits in backend/config/env.js. */
-const MAX_FILES = Number(import.meta.env.VITE_IMAGE_MAX_FILES) || 20;
-const MAX_FILE_MB = Number(import.meta.env.VITE_IMAGE_MAX_UPLOAD_MB) || 15;
-const MAX_DIMENSION = 8000;
-
-const ACCEPTED_MIME = ['image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/webp', 'image/x-webp'];
-const ACCEPTED_EXT = ['jpg', 'jpeg', 'png', 'webp'];
-
-const FORMATS = [
-  { value: 'original', label: 'Original' },
-  { value: 'jpeg', label: 'JPEG' },
-  { value: 'png', label: 'PNG' },
-  { value: 'webp', label: 'WEBP' },
+const ACCEPTED_MIME = [
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/png',
+  'image/webp',
+  'image/x-webp',
+  'image/avif',
 ];
+const ACCEPTED_EXT = ['jpg', 'jpeg', 'png', 'webp', 'avif'];
 
-const DIMENSION_PRESETS = ['original', 1920, 1600, 1280];
-const HEIGHT_PRESETS = ['original', 1080, 720];
+const DEFAULT_LIMITS = {
+  maxFiles: Number(import.meta.env.VITE_IMAGE_MAX_FILES) || 10,
+  maxUploadMb: Number(import.meta.env.VITE_IMAGE_MAX_UPLOAD_MB) || 20,
+  maxDimension: 8000,
+  maxMegapixels: 40,
+};
 
 const DEFAULT_SETTINGS = {
-  quality: 80,
+  mode: 'high',
+  quality: 92,
   format: 'original',
+  preserveDimensions: true,
   maxWidth: 'original',
   maxHeight: 'original',
+  lockAspectRatio: true,
   maxOutputSize: '',
   outputSizeUnit: 'kb',
+  allowResizeForTarget: false,
+  preserveMetadata: false,
+  lossless: false,
+  computeSsim: false,
+  background: '#ffffff',
+  filenameSuffix: '',
 };
+
+function SavingsPercent({ value }) {
+  const [display, setDisplay] = useState(value);
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setDisplay(value);
+      return;
+    }
+    const start = performance.now();
+    let frame;
+    const tick = now => {
+      const fraction = Math.min(1, (now - start) / 550);
+      setDisplay(Math.round(value * fraction));
+      if (fraction < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <><span aria-hidden="true">{display}%</span><span className="sr-only">{value}%</span></>;
+}
 
 function isAcceptedImage(file) {
   const type = (file.type || '').toLowerCase();
@@ -49,22 +81,14 @@ function isAcceptedImage(file) {
   return ACCEPTED_MIME.includes(type) || ACCEPTED_EXT.includes(ext);
 }
 
-/** Human label for a dimension setting, whether a preset or a custom number. */
-function dimensionLabel(value) {
-  if (value === 'original') return 'Original';
-  return typeof value === 'number' ? `${value}px` : `${value}px`;
-}
-
 export default function ImageCompressor({ resize = false }) {
   const [params] = useSearchParams();
   const target = /^(20|50|100|200|500)(kb)$|^([125])(mb)$/.exec(params.get('target') || '');
-  const requestedFormat = ['jpeg', 'png', 'webp'].includes(params.get('format')) ? params.get('format') : null;
+  const requestedFormat = params.get('format');
   const saved = useMemo(() => loadToolSettings('image'), []);
   const initialSettings = useMemo(() => {
-    const base = saved?.settings ? { ...DEFAULT_SETTINGS, ...saved.settings } : DEFAULT_SETTINGS;
-    if (!resize && requestedFormat) {
-      return { ...base, format: requestedFormat };
-    }
+    const base = { ...DEFAULT_SETTINGS, ...saved?.settings };
+    if (['jpeg', 'png', 'webp', 'avif'].includes(requestedFormat)) base.format = requestedFormat;
     if (resize && target) {
       return { ...base, maxOutputSize: target[1] || target[3], outputSizeUnit: target[2] || target[4] };
     }
@@ -77,70 +101,79 @@ export default function ImageCompressor({ resize = false }) {
   const { isAuthenticated, isVerified, refreshUser } = useAuth();
   const { success, error, info } = useToast();
 
+  const [limits, setLimits] = useState(DEFAULT_LIMITS);
   const [images, setImages] = useState([]);
   const [settings, setSettings] = useState(initialSettings);
-  const [customWidth, setCustomWidth] = useState(() => saved?.customWidth || '');
-  const [customHeight, setCustomHeight] = useState(() => saved?.customHeight || '');
   const [dropState, setDropState] = useState('normal');
   const [busy, setBusy] = useState(false);
+  const [progressText, setProgressText] = useState('');
   const [results, setResults] = useState(null);
-  const [comparisonUrls, setComparisonUrls] = useState({});
-  const [comparisonPosition, setComparisonPosition] = useState(50);
+  const [compareItem, setCompareItem] = useState(null);
   const [gateOpen, setGateOpen] = useState(false);
-  const pendingActionRef = useRef(null);
-
-  useEffect(() => {
-    saveToolSettings('image', { settings, customWidth, customHeight });
-  }, [settings, customWidth, customHeight]);
 
   const abortRef = useRef(null);
   const previews = useRef(new Map());
+  const pendingActionRef = useRef(null);
+  const timer = useRef(null);
 
   useEffect(() => {
-    document.title = 'Image Compressor — NorthStar';
+    document.title = resize ? 'Image Resizer — NorthStar' : 'Image Compressor — NorthStar';
+  }, [resize]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    imagesApi.limits(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted && data?.maxFiles) {
+          setLimits({
+            maxFiles: data.maxFiles,
+            maxUploadMb: data.maxUploadMb,
+            maxDimension: data.maxDimension || 8000,
+            maxMegapixels: data.maxMegapixels || 40,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
   }, []);
 
-  /* Object URLs are revoked on unmount so previews never leak memory. */
+  useEffect(() => {
+    saveToolSettings('image', { settings });
+  }, [settings]);
+
   useEffect(
     () => () => {
       abortRef.current?.abort();
+      clearTimeout(timer.current);
       previews.current.forEach((url) => URL.revokeObjectURL(url));
       previews.current.clear();
     },
     [],
   );
 
-  useEffect(() => () => {
-    Object.values(comparisonUrls).forEach((url) => URL.revokeObjectURL(url));
-  }, [comparisonUrls]);
-
   const patchSettings = useCallback((patch) => {
     setSettings((current) => ({ ...current, ...patch }));
     setResults(null);
-    setComparisonUrls({});
   }, []);
 
-  /* ---------------------------------------------------------------- *
-   * Selection
-   * ---------------------------------------------------------------- */
-
   const addImages = useCallback(
-    (incoming) => {
+    (incoming, replaceId = null) => {
       const accepted = [];
       let rejected = 0;
       let tooBig = 0;
 
+      const slots = replaceId ? 1 : limits.maxFiles - images.length;
       for (const file of incoming) {
         if (!isAcceptedImage(file)) {
           rejected += 1;
           continue;
         }
-        if (file.size > MAX_FILE_MB * 1024 * 1024) {
+        if (file.size > limits.maxUploadMb * 1024 * 1024) {
           tooBig += 1;
           continue;
         }
+        if (accepted.length >= slots) { error("Image queue is full."); break; }
         const id = uid();
-        // Thumbnail for the card. Revoked when the card is removed.
         previews.current.set(id, URL.createObjectURL(file));
         accepted.push({
           id,
@@ -152,30 +185,33 @@ export default function ImageCompressor({ resize = false }) {
         });
       }
 
-      if (rejected) error(`${rejected} file${rejected === 1 ? '' : 's'} skipped — only JPG, PNG and WEBP are allowed.`);
-      if (tooBig) error(`${tooBig} file${tooBig === 1 ? '' : 's'} skipped — the limit is ${MAX_FILE_MB} MB each.`);
+      if (rejected) {
+        error(`${rejected} file${rejected === 1 ? '' : 's'} skipped — only JPG, PNG, WEBP and AVIF are supported.`);
+      }
+      if (tooBig) {
+        error(`${tooBig} file${tooBig === 1 ? '' : 's'} skipped — the limit is ${limits.maxUploadMb} MB per image.`);
+      }
 
       if (!accepted.length) {
         setDropState('error');
-        setTimeout(() => setDropState('normal'), 900);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setDropState('normal'), 900);
         return;
       }
 
-      setImages((current) => {
-        const next = [...current, ...accepted];
-        if (next.length > MAX_FILES) {
-          error(`You can compress up to ${MAX_FILES} images at once.`);
-          return next.slice(0, MAX_FILES);
-        }
-        return next;
-      });
+      if (replaceId) {
+        URL.revokeObjectURL(previews.current.get(replaceId));
+        previews.current.delete(replaceId);
+      }
+      setImages((current) => replaceId
+        ? current.map((item) => item.id === replaceId ? accepted[0] : item)
+        : [...current, ...accepted]);
 
       setDropState('success');
-      setTimeout(() => setDropState('normal'), 1100);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setDropState('normal'), 1100);
       setResults(null);
-      setComparisonUrls({});
 
-      // Read intrinsic dimensions locally — instant, no upload needed.
       accepted.forEach((item) => {
         const probe = new Image();
         probe.onload = () => {
@@ -186,7 +222,7 @@ export default function ImageCompressor({ resize = false }) {
         probe.src = previews.current.get(item.id);
       });
     },
-    [error],
+    [error, limits.maxFiles, limits.maxUploadMb, images.length],
   );
 
   const removeImage = useCallback((id) => {
@@ -197,37 +233,46 @@ export default function ImageCompressor({ resize = false }) {
     }
     setImages((current) => current.filter((item) => item.id !== id));
     setResults(null);
-    setComparisonUrls({});
   }, []);
 
   const clearAll = useCallback(() => {
     previews.current.forEach((url) => URL.revokeObjectURL(url));
     previews.current.clear();
+    if (results?.results?.length && isAuthenticated && isVerified) {
+      const keys = results.results.map((r) => r.downloadFilename).filter(Boolean);
+      if (keys.length) imagesApi.cleanup(keys).catch(() => {});
+    }
     setImages([]);
     setResults(null);
-    setComparisonUrls({});
-  }, []);
+    setCompareItem(null);
+  }, [results, isAuthenticated, isVerified]);
 
-  /* ---------------------------------------------------------------- *
-   * Compression
-   * ---------------------------------------------------------------- */
-
-  const buildForm = useCallback(() => {
+  const buildForm = useCallback((item, override = null) => {
+    const s = override ? { ...settings, ...override } : settings;
     const form = new FormData();
-    images.forEach((item) => form.append('files', item.file));
-    form.append('quality', String(settings.quality));
-    form.append('format', settings.format);
-    form.append('maxWidth', String(settings.maxWidth));
-    form.append('maxHeight', String(settings.maxHeight));
-    form.append('maxOutputSize', settings.maxOutputSize);
-    form.append('outputSizeUnit', settings.outputSizeUnit);
+    form.append('files', item.file);
+    form.append('responseMode', 'download');
+    form.append('lossless', String(s.lossless));
+    form.append('mode', s.mode);
+    form.append('quality', String(s.quality));
+    form.append('format', s.format);
+    form.append('maxWidth', s.preserveDimensions ? 'original' : String(s.maxWidth));
+    form.append('maxHeight', s.preserveDimensions ? 'original' : String(s.maxHeight));
+    form.append('lockAspectRatio', String(s.lockAspectRatio));
+    form.append('maxOutputSize', s.maxOutputSize || '');
+    form.append('outputSizeUnit', s.outputSizeUnit);
+    form.append('allowResizeForTarget', String(s.allowResizeForTarget));
+    form.append('preserveMetadata', String(s.preserveMetadata));
+    form.append('computeSsim', String(s.computeSsim));
+    form.append('background', s.background || '#ffffff');
+    if (s.filenameSuffix) form.append('filenameSuffix', s.filenameSuffix);
     return form;
-  }, [images, settings]);
+  }, [settings]);
 
-  const runCompress = useCallback(async () => {
-    if (busy) return;
+  const runCompress = useCallback(async (overrideSettings = null, retryOnly = false) => {
+    if (busy || abortRef.current) return;
     if (!images.length) {
-      error('Add at least one image to compress.');
+      error('Add at least one image to process.');
       return;
     }
     if (!isAuthenticated || !isVerified) {
@@ -236,46 +281,51 @@ export default function ImageCompressor({ resize = false }) {
       return;
     }
 
+    if (overrideSettings) {
+      setSettings((curr) => ({ ...curr, ...overrideSettings }));
+    }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
     setBusy(true);
-    setResults(null);
-    setComparisonUrls({});
-
+    const queue = retryOnly ? images.filter(item => results?.errors.some(row => row.sourceId === item.id)) : images;
+    const completed = retryOnly ? [...results.results] : [];
+    const failures = [];
+    const publish = () => {
+      const originalSize = completed.reduce((total, row) => total + row.originalSize, 0);
+      const compressedSize = completed.reduce((total, row) => total + row.compressedSize, 0);
+      setResults({ results: [...completed], errors: [...failures], summary: {
+        count: completed.length, originalSize, compressedSize,
+        savedPercent: originalSize ? Math.round(100 * (1 - compressedSize / originalSize)) : 0,
+      } });
+    };
+    publish();
     try {
-      const data = await imagesApi.compress(buildForm(), controller.signal);
-
-      // Map each result back to the file that produced it, by original name.
-      const byName = new Map(images.map((item) => [item.name, item]));
-      const merged = (data.results || []).map((row) => ({
-        ...row,
-        sourceId: byName.get(row.originalName)?.id ?? null,
-      }));
-
-      const previewsBySource = {};
-      merged.forEach((row) => {
-        if (row.sourceId) {
-          previewsBySource[row.sourceId] = URL.createObjectURL(base64ToBlob(row.data, row.mime));
+      for (const [index, item] of queue.entries()) {
+        controller.signal.throwIfAborted();
+        const progress = (percent) => setProgressText(
+          percent === 100 ? `Encoding ${item.name} (${index + 1}/${queue.length})…`
+            : `Uploading ${item.name} · ${percent}% (${index + 1}/${queue.length})`
+        );
+        progress(0);
+        try {
+          const data = await imagesApi.compressWithProgress(buildForm(item, overrideSettings), controller.signal, progress);
+          completed.push({ ...data.results[0], sourceId: item.id });
+        } catch (err) {
+          if (controller.signal.aborted || [401, 403].includes(err.status)) throw err;
+          failures.push({ sourceId: item.id, error: err.message });
         }
-      });
-      setComparisonPosition(50);
-      setComparisonUrls(previewsBySource);
-      setResults({ ...data, results: merged });
-
-      const saved = data.summary?.savedPercent ?? 0;
-      if (saved > 0) {
-        success(
-          `Compression complete — ${formatBytes(data.summary.originalSize)} → ${formatBytes(data.summary.compressedSize)} (${saved}% smaller).`,
-        );
-      } else {
-        info(
-          `Compression finished, but these images are already well optimized (${formatBytes(data.summary.compressedSize)}). Try a lower quality or a smaller max width.`,
-        );
+        publish();
       }
+      if (failures.length) info(`${failures.length} image(s) need attention.`);
+      else success('Your images are ready.');
     } catch (err) {
-      if (err?.name === 'AbortError') return;
+      if (err?.name === 'AbortError') {
+        info('Compression cancelled.');
+        return;
+      }
       if (err?.status === 401 || err?.status === 403) {
         await refreshUser().catch(() => {});
         pendingActionRef.current = 'compress';
@@ -283,25 +333,31 @@ export default function ImageCompressor({ resize = false }) {
       }
       error(err.message || 'Compression failed. Please try again.');
     } finally {
-
       setBusy(false);
+      setProgressText('');
       abortRef.current = null;
     }
-  }, [images, settings, busy, isAuthenticated, isVerified, refreshUser, error, success, info, buildForm]);
+  }, [images, results, busy, isAuthenticated, isVerified, refreshUser, error, success, info, buildForm]);
+
+  const cancelProcessing = useCallback(() => {
+    abortRef.current?.abort();
+  }, []);
 
   const downloadOne = useCallback(
-    (result) => {
+    async (result) => {
       if (!result) return;
-      downloadBlob(base64ToBlob(result.data, result.mime), result.name);
+      try {
+        downloadBlob(await imagesApi.download(result.downloadFilename), result.name);
+        success(`Downloaded ${result.name}`);
+      } catch (err) { error(err.message); }
     },
-    [],
+    [success, error],
   );
 
   const downloadAll = useCallback(async () => {
-    if (busy) return;
-    // A single image is more useful as itself than zipped.
-    if (images.length < 2) {
-      downloadOne(results?.results?.[0]);
+    if (busy || abortRef.current) return;
+    if (images.length < 2 && results?.results?.[0]) {
+      downloadOne(results.results[0]);
       return;
     }
     if (!isAuthenticated || !isVerified) {
@@ -310,12 +366,17 @@ export default function ImageCompressor({ resize = false }) {
       return;
     }
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setBusy(true);
+    setProgressText('Building ZIP archive…');
     try {
-      const { blob, name } = await imagesApi.compressAndZip(buildForm());
+      const { blob, name } = await imagesApi.compressAndZip({ outputs: results.results.map(row => ({ key: row.downloadFilename, name: row.name })) }, controller.signal);
       downloadBlob(blob, name);
-      success(`Downloaded all ${images.length} images as a ZIP.`);
+      success(`Downloaded ${name} (${formatBytes(blob.size)})`);
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       if (err?.status === 401 || err?.status === 403) {
         await refreshUser().catch(() => {});
         pendingActionRef.current = 'zip';
@@ -324,267 +385,96 @@ export default function ImageCompressor({ resize = false }) {
       error(err.message || 'Could not build the ZIP archive.');
     } finally {
       setBusy(false);
+      setProgressText('');
+      abortRef.current = null;
     }
   }, [busy, images.length, results, isAuthenticated, isVerified, refreshUser, buildForm, downloadOne, success, error]);
 
-  /* ---------------------------------------------------------------- *
-   * Derived
-   * ---------------------------------------------------------------- */
+  useEffect(() => {
+    if (!isAuthenticated || !isVerified || !pendingActionRef.current || gateOpen) return;
+    const action = pendingActionRef.current;
+    pendingActionRef.current = null;
+    if (action === 'zip') downloadAll();
+    else runCompress();
+  }, [isAuthenticated, isVerified, gateOpen, downloadAll, runCompress]);
 
   const totalSize = useMemo(() => images.reduce((sum, item) => sum + item.size, 0), [images]);
+  const primaryAspectRatio = useMemo(() => {
+    const first = images.find((img) => img.width && img.height);
+    return first ? first.width / first.height : null;
+  }, [images]);
+
   const resultFor = useCallback(
     (id) => results?.results?.find((row) => row.sourceId === id) || null,
     [results],
   );
-
-  const qualityFill = `${((settings.quality - 10) / 90) * 100}%`;
+  const errorFor = useCallback(
+    (id) => results?.errors?.find((row) => row.sourceId === id) || null,
+    [results],
+  );
 
   return (
-    <div className="page page--top studio-workspace">
-      <Reveal className="page-head">
-        <p className="studio-kicker"><span className="kicker-rule" /> IMAGE TOOLS</p>
-        <h1 className="page-title">{resize ? 'Resize images.' : 'Compress images.'}</h1>
-        <p className="page-sub">{resize ? 'Choose a file-size limit or maximum dimensions. Each image keeps its proportions.' : 'Choose a quality and format for your images. Download one at a time or as a ZIP.'}</p>
-      </Reveal>
-
-      <Reveal className="glass-panel" delay={80}>
+    <div className="page page--top studio-workspace ic-page">
+      <header className="ic-hero">
+        <div className="ic-intro">
+          <p className="ic-eyebrow"><span />NorthStar / Image {resize ? 'resizer' : 'compressor'}</p>
+          <h1><span><b>SMALLER FILES.</b></span><span><b>MORE CLARITY.</b></span></h1>
+          <p>Professional image compression engineered for clarity, speed and maximum efficiency.</p>
+          <div className="ic-hero-actions"><a href="#image-workspace">Open workspace <Upload size={17}/></a><a href="#image-engine">Explore the engine ↓</a></div>
+        </div>
+        <figure className="ic-plate" onPointerMove={event => {
+          if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          const box = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty('--offset', ((event.clientX - box.left) / box.width - 0.5) * 10 + 'px');
+        }} onPointerLeave={event => event.currentTarget.style.setProperty('--offset','0px')}>
+          <div className="ic-film"><div className="ic-landscape" role="img" aria-label="Alpine landscape with a detail inspection frame"><i /></div>
+          <figcaption><span>Alpine field</span><span>Detail study</span></figcaption></div>
+        </figure>
+      </header>
+      <div className="ic-engines"><span>Processing engines</span><b>Sharp</b><b>MozJPEG</b><b>Oxipng</b></div>
+      <section id="image-workspace" className="ic-workspace glass-panel">
+        <p className="ic-eyebrow"><span />Workspace</p>
+        <h2>Optimize your images<span>.</span></h2>
         <Dropzone
           onFiles={addImages}
-          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+          accept=".jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif"
           multiple
           state={dropState}
-          icon={<FileImage />}
+          icon={<Upload />}
           title="Drop your images here"
-          text="or click to browse"
-          hint={`JPG, PNG, WEBP · up to ${MAX_FILES} images · ${MAX_FILE_MB} MB each`}
+          text="Drag and drop, or select files from your device."
+          hint={`JPG, PNG, WEBP, AVIF · up to ${limits.maxFiles} images · ${limits.maxUploadMb} MB & ${limits.maxMegapixels} MP max`}
           disabled={busy}
-          buttonLabel="Choose images"
+          buttonLabel={images.length ? "Add more images" : "Browse images"}
           titleId="img-drop-title"
           describedBy="img-drop-hint"
         />
         <p id="img-drop-hint" className="sr-only">
-          Accepts JPG, JPEG, PNG and WEBP images, up to {MAX_FILES} images with a maximum size of {MAX_FILE_MB} megabytes each.
+          Accepts JPG, JPEG, PNG, WEBP and AVIF images, up to {limits.maxFiles} images with a maximum size of {limits.maxUploadMb} megabytes each.
         </p>
 
-        {/* ---------------- Settings panel ---------------- */}
-        {(resize || images.length > 0) && (
-          <div className="glass glass-card mt-26" style={{ padding: 'clamp(18px, 3vw, 26px)' }}>
-            <div className="row-between mb-20">
-              <h2 className="row" style={{ fontSize: '1.05rem', gap: 9 }}>
-                <SettingsIcon style={{ width: 18, height: 18, color: 'var(--blue)' }} />
-                {resize ? 'Resize settings' : 'Compression settings'}
-              </h2>
-              <button
-                type="button"
-                className="glass-button glass-button--ghost glass-button--sm"
-                onClick={() => {
-                  setSettings(initialSettings);
-                  setCustomWidth('');
-                  setCustomHeight('');
-                  setResults(null);
-                  setComparisonUrls({});
-                }}
-                disabled={busy}
-              >
-                Reset
-              </button>
-            </div>
-
-            <div className="settings-grid">
-              {/* Quality */}
-              <div className="setting">
-                <div className="setting-head">
-                  <label className="setting-name" htmlFor="quality-range">Quality</label>
-                  <span className="setting-value">{settings.quality}%</span>
-                </div>
-                <input
-                  id="quality-range"
-                  type="range"
-                  min="10"
-                  max="100"
-                  step="1"
-                  value={settings.quality}
-                  disabled={busy}
-                  onChange={(event) => patchSettings({ quality: Number(event.target.value) })}
-                  style={{ '--fill': qualityFill }}
-                  aria-describedby="quality-help"
-                />
-                <div className="range-scale" aria-hidden="true">
-                  <span>10%</span>
-                  <span>55%</span>
-                  <span>100%</span>
-                </div>
-                <p id="quality-help" className="text-dim text-sm" style={{ fontSize: '0.76rem' }}>
-                  100% is visually lossless for JPEG/WEBP; 80% is a good default.
-                </p>
-              </div>
-
-              {/* Format */}
-              <div className="setting">
-                <div className="setting-head">
-                  <span className="setting-name" id="format-label">Format</span>
-                </div>
-                <div className="seg" role="group" aria-labelledby="format-label">
-                  {FORMATS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      className={`seg-btn${settings.format === option.value ? ' active' : ''}`}
-                      aria-pressed={settings.format === option.value}
-                      disabled={busy}
-                      onClick={() => patchSettings({ format: option.value })}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-dim text-sm" style={{ fontSize: '0.76rem' }}>
-                  Transparent PNGs are flattened onto white if you choose JPEG.
-                </p>
-              </div>
-
-              {/* Max width */}
-              <div className="setting">
-                <div className="setting-head">
-                  <label className="setting-name" htmlFor="max-width-select">Maximum width</label>
-                </div>
-                <select
-                  id="max-width-select"
-                  className="glass-input"
-                  value={String(settings.maxWidth)}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (value === 'custom') {
-                      patchSettings({ maxWidth: clampInt(customWidth, 1, MAX_DIMENSION, 1280) });
-                    } else {
-                      patchSettings({ maxWidth: value === 'original' ? 'original' : Number(value) });
-                    }
-                  }}
-                >
-                  {DIMENSION_PRESETS.map((preset) => (
-                    <option key={String(preset)} value={String(preset)}>
-                      {dimensionLabel(preset)}
-                    </option>
-                  ))}
-                  <option value="custom">Custom…</option>
-                </select>
-                {(settings.maxWidth === 'original' ||
-                  !DIMENSION_PRESETS.includes(settings.maxWidth)) && (
-                  <input
-                    type="number"
-                    className="glass-input"
-                    min="1"
-                    max={MAX_DIMENSION}
-                    placeholder="px"
-                    value={customWidth}
-                    disabled={busy}
-                    aria-label="Custom maximum width in pixels"
-                    onChange={(event) => {
-                      setCustomWidth(event.target.value);
-                      const parsed = clampInt(event.target.value, 1, MAX_DIMENSION, 0);
-                      if (parsed) patchSettings({ maxWidth: parsed });
-                    }}
-                  />
-                )}
-              </div>
-
-              {/* Max height */}
-              <div className="setting">
-                <div className="setting-head">
-                  <label className="setting-name" htmlFor="max-height-select">Maximum height</label>
-                </div>
-                <select
-                  id="max-height-select"
-                  className="glass-input"
-                  value={String(settings.maxHeight)}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (value === 'custom') {
-                      patchSettings({ maxHeight: clampInt(customHeight, 1, MAX_DIMENSION, 720) });
-                    } else {
-                      patchSettings({ maxHeight: value === 'original' ? 'original' : Number(value) });
-                    }
-                  }}
-                >
-                  {HEIGHT_PRESETS.map((preset) => (
-                    <option key={String(preset)} value={String(preset)}>
-                      {dimensionLabel(preset)}
-                    </option>
-                  ))}
-                  <option value="custom">Custom…</option>
-                </select>
-                {(settings.maxHeight === 'original' ||
-                  !HEIGHT_PRESETS.includes(settings.maxHeight)) && (
-                  <input
-                    type="number"
-                    className="glass-input"
-                    min="1"
-                    max={MAX_DIMENSION}
-                    placeholder="px"
-                    value={customHeight}
-                    disabled={busy}
-                    aria-label="Custom maximum height in pixels"
-                    onChange={(event) => {
-                      setCustomHeight(event.target.value);
-                      const parsed = clampInt(event.target.value, 1, MAX_DIMENSION, 0);
-                      if (parsed) patchSettings({ maxHeight: parsed });
-                    }}
-                  />
-                )}
-              </div>
-
-              {/* Maximum output file size */}
-              <div className="setting">
-                <div className="setting-head">
-                  <label className="setting-name" htmlFor="max-output-size">Maximum file size</label>
-                </div>
-                <div className="row" style={{ gap: 8 }}>
-                  <input
-                    id="max-output-size"
-                    type="number"
-                    className="glass-input"
-                    min="1"
-                    max={settings.outputSizeUnit === 'mb' ? '100' : '102400'}
-                    step="any"
-                    placeholder="No limit"
-                    value={settings.maxOutputSize}
-                    disabled={busy}
-                    onChange={(event) => patchSettings({ maxOutputSize: event.target.value })}
-                    aria-describedby="max-output-size-help"
-                  />
-                  <select
-                    className="glass-input"
-                    value={settings.outputSizeUnit}
-                    disabled={busy}
-                    onChange={(event) => patchSettings({ outputSizeUnit: event.target.value })}
-                    aria-label="Maximum file size unit"
-                  >
-                    <option value="kb">KB</option>
-                    <option value="mb">MB</option>
-                  </select>
-                </div>
-                <p id="max-output-size-help" className="text-dim text-sm" style={{ fontSize: '0.76rem' }}>
-                  Optional per image. Quality and dimensions may be reduced to meet the limit.
-                </p>
-              </div>
-            </div>
-
-            <p className="text-dim text-sm mt-20 row" style={{ gap: 7, fontSize: '0.8rem' }}>
-              <Info style={{ width: 14, height: 14, flexShrink: 0 }} />
-              Images are never enlarged — a maximum size only ever scales down.
-            </p>
-          </div>
+        {(
+          <CompressionSettings
+            sourceFormats={images.map(item => item.file.type.split("/")[1] || item.name.split(".").pop().toLowerCase())}
+            resize={resize}
+            settings={settings}
+            onPatch={patchSettings}
+            onReset={() => {
+              setSettings(DEFAULT_SETTINGS);
+              setResults(null);
+            }}
+            busy={busy}
+            maxDimension={limits.maxDimension}
+            primaryAspectRatio={primaryAspectRatio}
+          />
         )}
 
-        {/* ---------------- File list ---------------- */}
         {images.length > 0 && (
           <>
             <div className="row-between mt-26 mb-14">
               <p className="text-soft text-sm" role="status">
                 <strong style={{ color: 'var(--text)' }}>{images.length}</strong> image
-                {images.length === 1 ? '' : 's'} · {formatBytes(totalSize)}
+                {images.length === 1 ? '' : 's'} · {formatBytes(totalSize)} ({exactBytes(totalSize)})
               </p>
               <button
                 type="button"
@@ -598,137 +488,69 @@ export default function ImageCompressor({ resize = false }) {
               </button>
             </div>
 
-            <ul className="file-list" aria-label="Images queued for compression">
-              {images.map((item) => {
-                const result = resultFor(item.id);
-                const url = previews.current.get(item.id);
-                const resultUrl = comparisonUrls[item.id];
-                return (
-                  <li key={item.id} className="file-row">
-                    <span className="file-thumb" aria-hidden="true">
-                      {url ? <img src={url} alt="" loading="lazy" /> : <FileImage />}
-                    </span>
-                    <span className="file-meta">
-                      <span className="file-name" title={item.name}>{item.name}</span>
-                      <span className="file-sub">
-                        <span>Original {formatBytes(item.size)}</span>
-                        {item.width ? (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{item.width}×{item.height}px</span>
-                          </>
-                        ) : null}
-                        {result && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span style={{ color: 'var(--text-soft)' }}>
-                              → {result.width}×{result.height}px {formatBytes(result.compressedSize)}
-                            </span>
-                          </>
-                        )}
-                      </span>
-                    </span>
+            <ImageResultList
+              images={images}
+              previewsMap={previews.current}
+              resultFor={resultFor}
+              errorFor={errorFor}
+              busy={busy}
+              onCompare={(item, result) => setCompareItem({ item, result })}
+              onDownloadOne={downloadOne}
+              onRemove={removeImage}
+              onReplace={(id, file) => addImages([file], id)}
+              onRename={(id, name) => setResults(current => ({ ...current, results: current.results.map(row =>
+                row.sourceId === id ? { ...row, name } : row) }))}
+              onRetryWithOption={(override) => runCompress(override)}
+            />
 
-                    {result && (
-                      <span className={`saved-badge${result.savedPercent <= 0 ? ' saved-badge--up' : ''}`}>
-                        {result.savedPercent > 0 ? `−${result.savedPercent}%` : `+${Math.abs(result.savedPercent)}%`}
-                      </span>
-                    )}
-
-                    <span className="file-actions">
-                      {result && (
-                        <button
-                          type="button"
-                          className="icon-btn icon-btn--accent"
-                          onClick={() => downloadOne(result)}
-                          aria-label={`Download compressed ${result.name}`}
-                          title="Download compressed"
-                        >
-                          <Download />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn--danger"
-                        onClick={() => removeImage(item.id)}
-                        disabled={busy}
-                        aria-label={`Remove ${item.name}`}
-                        title="Remove"
-                      >
-                        <X />
-                      </button>
-                    </span>
-                    {result && url && resultUrl && (
-                      <div className="image-compare">
-                        <img className="image-compare-original" src={url} alt="" />
-                        <img
-                          className="image-compare-output"
-                          src={resultUrl}
-                          alt=""
-                          style={{ clipPath: `inset(0 ${100 - comparisonPosition}% 0 0)` }}
-                        />
-                        <span className="compare-label compare-label-original">Original · {formatBytes(item.size)}</span>
-                        <span className="compare-label compare-label-output">Processed · {formatBytes(result.compressedSize)}</span>
-                        <input
-                          type="range"
-                          min="0"
-                          max="100"
-                          value={comparisonPosition}
-                          onChange={(event) => setComparisonPosition(Number(event.target.value))}
-                          aria-label={`Compare original and processed ${item.name}`}
-                        />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-
+            {results?.errors?.length > 0 && <button className="glass-button" disabled={busy} onClick={() => runCompress(null, true)}>Retry failed images</button>}
             {busy && (
               <div className="progress mt-20" role="status" aria-live="polite">
                 <div className="progress-head">
                   <span className="row" style={{ gap: 9 }}>
                     <span className="spinner" aria-hidden="true" />
-                    <span>Compressing images…</span>
+                    <span>{progressText || 'Processing images…'}</span>
                   </span>
+                  <button
+                    type="button"
+                    className="glass-button glass-button--ghost glass-button--sm"
+                    onClick={cancelProcessing}
+                  >
+                    <X size={14} /> Cancel
+                  </button>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-fill progress-fill--indeterminate" />
                 </div>
               </div>
             )}
 
             <div className="action-row mt-26" style={{ justifyContent: 'flex-start' }}>
-              <button type="button" className="glass-button glass-button--lg" onClick={runCompress} disabled={busy}>
-                {busy ? <Loader text="Compressing images…" /> : <><Zap /> {resize ? 'Resize images' : 'Compress images'}</>}
+              <button type="button" className="glass-button glass-button--lg" onClick={() => runCompress()} disabled={busy}>
+                {busy ? <Loader text="Processing…" /> : <><Zap /> {resize ? 'Resize & Compress' : 'Compress Images'}</>}
               </button>
               <button
                 type="button"
                 className="glass-button glass-button--ghost glass-button--lg"
                 onClick={downloadAll}
-                disabled={busy || !results}
+                disabled={busy || !results?.results?.length}
               >
-                <Archive /> Download All
+                <Archive /> {images.length > 1 ? 'Download All (ZIP)' : 'Download Image'}
               </button>
             </div>
           </>
         )}
 
-        {/* ---------------- Result panel ---------------- */}
-        {results && (
+        {!busy && results && results.results?.length > 0 && (
           <div className="glass-panel result-hero mt-32" role="status">
             <div className="result-icon" aria-hidden="true">
               <CheckCircle2 />
             </div>
             <h2 className="result-title">Compression Complete</h2>
             <p className="result-sub">
-              {results.summary.count} image{results.summary.count === 1 ? '' : 's'} processed at {settings.quality}% quality
-              {settings.format !== 'original' ? ` · converted to ${settings.format.toUpperCase()}` : ''}
+              {results.summary.count} image{results.summary.count === 1 ? '' : 's'} processed
+              {settings.format !== 'original' ? ` · output ${settings.format.toUpperCase()}` : ''}
             </p>
-            {settings.maxOutputSize && (
-              <p className="text-dim text-sm center mt-12">
-                {results.results.every((result) => result.targetSizeMet)
-                  ? 'All images are within the selected file-size limit.'
-                  : 'Some images could not be reduced to the selected limit.'}
-              </p>
-            )}
 
             <div className="metrics">
               <div className="metric">
@@ -746,26 +568,39 @@ export default function ImageCompressor({ resize = false }) {
                 <span
                   className={`metric-value ${results.summary.savedPercent > 0 ? 'metric-value--good' : 'metric-value--warn'}`}
                 >
-                  {results.summary.savedPercent}%
+                  <SavingsPercent value={results.summary.savedPercent} />
                 </span>
                 <span className="metric-note">
-                  {formatBytes(Math.max(0, results.summary.originalSize - results.summary.compressedSize))} lighter
+                  {formatBytes(Math.abs(results.summary.originalSize - results.summary.compressedSize))} {results.summary.originalSize >= results.summary.compressedSize ? "saved" : "larger"}
                 </span>
               </div>
             </div>
 
             <div className="action-row">
+              {results.results[0] && (
+                <button
+                  type="button"
+                  className="glass-button glass-button--ghost"
+                  onClick={() => {
+                    const firstResult = results.results[0];
+                    const firstSource = images.find((img) => img.id === firstResult.sourceId) || images[0];
+                    setCompareItem({ item: firstSource, result: firstResult });
+                  }}
+                >
+                  <Eye /> Compare Before &amp; After
+                </button>
+              )}
               {results.results.length === 1 ? (
                 <button type="button" className="glass-button" onClick={() => downloadOne(results.results[0])}>
                   <Download /> Download Image
                 </button>
               ) : (
                 <button type="button" className="glass-button" onClick={downloadAll} disabled={busy}>
-                  <Archive /> Download All
+                  <Archive /> Download ZIP
                 </button>
               )}
               <button type="button" className="glass-button glass-button--ghost" onClick={clearAll}>
-                <Upload /> Compress Another
+                <Upload /> Compress more images
               </button>
             </div>
           </div>
@@ -774,21 +609,31 @@ export default function ImageCompressor({ resize = false }) {
         <p className="text-dim text-sm mt-26 row" style={{ gap: 8 }}>
           <ShieldCheck style={{ width: 15, height: 15, color: 'var(--cyan)', flexShrink: 0 }} />
           {isAuthenticated && isVerified
-            ? 'Each upload is checked against its real encoding, processed in memory by Sharp, then discarded.'
-            : 'Explore settings locally. Sign in with a verified email when you are ready to process files.'}
+            ? 'Files are verified by magic bytes, processed with Sharp + MozJPEG + Oxipng, and temporary outputs expire automatically.'
+            : 'Configure settings and preview locally. Sign in with a verified email when ready to process.'}
         </p>
-      </Reveal>
+      </section>
+      <section id="image-engine" className="ic-notes">
+        <Reveal><p className="ic-eyebrow"><span />Technology</p><h2>Inside the engine.</h2>
+        <p>Sharp reads the original for every encoding attempt. MozJPEG protects fine detail at high quality, and Oxipng optimizes PNG files losslessly.</p></Reveal>
+        <Reveal className="ic-privacy"><p className="ic-eyebrow"><ShieldCheck size={16}/>Privacy</p><h2>Private by design.</h2>
+        <p>Your verified account controls access to temporary downloads. Uploaded files expire automatically. Metadata is stripped by default.</p></Reveal>
+      </section>
+      <Reveal className="ic-end"><h2>Ready to compress?</h2><a href="#image-workspace">Open workspace ↑</a></Reveal>
+      {compareItem && <Suspense fallback={<p role="status">Opening comparison…</p>}><ImageCompareModal
+        open={Boolean(compareItem)}
+        onClose={() => setCompareItem(null)}
+        sourceItem={compareItem?.item}
+        result={compareItem?.result}
+        originalUrl={compareItem?.item ? previews.current.get(compareItem.item.id) : null}
+        onDownload={downloadOne}
+      /></Suspense>}
 
       <AuthGateModal
         open={gateOpen}
         onClose={() => setGateOpen(false)}
         toolName={resize ? 'the Image Resizer' : 'the Image Compressor'}
-        onAuthorized={() => {
-          const action = pendingActionRef.current;
-          pendingActionRef.current = null;
-          if (action === 'zip') downloadAll();
-          else runCompress();
-        }}
+
       />
     </div>
   );

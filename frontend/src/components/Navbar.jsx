@@ -13,7 +13,7 @@ export default function Navbar() {
   const { success, error } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const activeSection = location.pathname === '/' ? location.hash : null;
+  const activeSection = location.pathname === '/' ? location.hash : /^\/image-(compressor|compress|resize)$/.test(location.pathname) ? '#image-tools' : null;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);

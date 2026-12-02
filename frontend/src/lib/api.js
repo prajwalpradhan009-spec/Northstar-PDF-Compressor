@@ -144,18 +144,56 @@ export const pdf = {
  * ------------------------------------------------------------------ */
 
 export const images = {
+  outputUrl(key) { return buildUrl('/api/image/download/' + encodeURIComponent(key)); },
+  async download(key) {
+    const response = await fetch(this.outputUrl(key), { credentials: 'include' });
+    if (!response.ok) throw new ApiError((await parse(response))?.error || 'Download failed.', { status: response.status });
+    return response.blob();
+  },
+  compressWithProgress(form, signal, onProgress) {
+    return new Promise((resolve, reject) => {
+      signal.throwIfAborted();
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', buildUrl('/api/image/compress'));
+      xhr.withCredentials = true;
+      xhr.responseType = 'json';
+      const csrf = readCsrfToken();
+      if (csrf) xhr.setRequestHeader('X-CSRF-Token', csrf);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(Math.round(100 * event.loaded / event.total));
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.response?.results) resolve(xhr.response);
+        else reject(new ApiError(xhr.response?.error || 'Processing interrupted. Please retry.', { status: xhr.status }));
+      };
+      xhr.onerror = () => reject(new ApiError('Connection lost. Please retry.'));
+      xhr.onabort = () => reject(new DOMException('Cancelled', 'AbortError'));
+      const abort = () => xhr.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      xhr.onloadend = () => signal.removeEventListener('abort', abort);
+      xhr.send(form);
+    });
+  },
   limits: (signal) => request('/api/image/limits', { signal }),
-  compress: (formData, signal) => request('/api/image/compress', { method: 'POST', body: formData, signal }),
+  upload: (formData, signal) => request('/api/image/upload', { method: 'POST', body: formData, signal }),
+  compress: (payload, signal) => request('/api/image/compress', { method: 'POST', body: payload, signal }),
+  convert: (payload, signal) => request('/api/image/convert', { method: 'POST', body: payload, signal }),
+  cleanup: (keys) => request('/api/image/cleanup', { method: 'DELETE', body: keys ? { keys } : {} }),
 
-  compressAndZip: async (formData, signal) => {
+  /** Stream a ZIP of every compressed image straight to a download. */
+  compressAndZip: async (payload, signal) => {
     const csrf = readCsrfToken();
+    const isForm = payload instanceof FormData;
     let response;
     try {
-      response = await fetch(buildUrl('/api/image/compress-and-zip'), {
+      response = await fetch(buildUrl('/api/image/compress/batch'), {
         method: 'POST',
         credentials: 'include',
-        headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
-        body: formData,
+        headers: {
+          ...(isForm ? {} : { 'Content-Type': 'application/json' }),
+          ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+        },
+        body: isForm ? payload : JSON.stringify(payload),
         signal,
       });
     } catch (error) {

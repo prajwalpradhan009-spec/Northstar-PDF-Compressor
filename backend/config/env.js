@@ -97,9 +97,11 @@ if (frontendUrl) corsOrigins.add(frontendUrl);
 const pdfMaxFiles = readNumber('PDF_MAX_FILES', 20);
 const pdfMaxUploadMb = readNumber('PDF_MAX_UPLOAD_MB', 50);
 const pdfMaxPages = readNumber('PDF_MAX_PAGES', 1000);
-const imageMaxFiles = readNumber('IMAGE_MAX_FILES', 20);
-const imageMaxUploadMb = readNumber('IMAGE_MAX_UPLOAD_MB', 15);
+const imageMaxFiles = readNumber('IMAGE_MAX_FILES', 10);
+const imageMaxUploadMb = readNumber('IMAGE_MAX_UPLOAD_MB', 20);
 const imageMaxDimension = readNumber('IMAGE_MAX_DIMENSION_PX', 8000);
+const imageMaxMegapixels = readNumber('IMAGE_MAX_MEGAPIXELS', 40);
+const imageTempTtlMinutes = Math.min(240, readNumber('IMAGE_TEMP_TTL_MINUTES', 60));
 const sessionMaxAgeDays = readNumber('SESSION_MAX_AGE_DAYS', 7);
 const emailProvider = readString('EMAIL_PROVIDER', readString('RESEND_API_KEY') ? 'resend' : 'smtp').toLowerCase();
 const resendApiKey = readString('RESEND_API_KEY');
@@ -272,7 +274,10 @@ const config = Object.freeze({
     maxUploadBytes: Math.round(imageMaxUploadMb * 1024 * 1024),
     maxTotalBytes: Math.round(imageMaxUploadMb * 1024 * 1024 * imageMaxFiles),
     maxDimension: imageMaxDimension,
-    allowedFormats: ['jpeg', 'jpg', 'png', 'webp'],
+    maxMegapixels: imageMaxMegapixels,
+    maxPixels: imageMaxMegapixels * 1000000,
+    tempTtlMs: imageTempTtlMinutes * 60 * 1000,
+    allowedFormats: ['jpeg', 'jpg', 'png', 'webp', 'avif'],
   },
 });
 
