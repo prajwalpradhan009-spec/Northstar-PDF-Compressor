@@ -1,295 +1,121 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import FileAssembly, { NorthStarMark } from '../components/FileAssembly';
 import Reveal from '../components/Reveal';
-import {
-  ArrowRight, Check, ChevronDown, Download, FileImage, FileText,
-  Layers, Lock, Minus, Plus, Scan, ShieldCheck, Sliders, Star,
-  Upload, Zap,
-} from '../components/icons';
-
-const pdfTools = [
-  {
-    name: 'Merge PDFs',
-    detail: 'Bring documents together in the order you choose. Preview page counts, rearrange files, then download one PDF.',
-    href: '/pdf-merge',
-    icon: Layers,
-    tag: 'PDF',
-    className: 'tool-pdf',
-  },
-];
-
-const imageTools = [
-  {
-    name: 'Compress images',
-    detail: 'Tune image quality and output format to make files easier to share.',
-    href: '/image-compress',
-    icon: FileImage,
-    tag: 'QUALITY CONTROLS',
-    className: 'tool-compress',
-  },
-  {
-    name: 'Resize to a target size',
-    detail: 'Set a KB or MB limit, or choose maximum dimensions for your image.',
-    href: '/image-resize?target=100kb',
-    icon: Scan,
-    tag: 'KB · MB · PIXELS',
-    className: 'tool-resize',
-  },
-  {
-    name: 'Convert image formats',
-    detail: 'Convert between JPEG, PNG and WebP while adjusting quality.',
-    href: '/image-compress?format=webp',
-    icon: Sliders,
-    tag: 'JPEG · PNG · WEBP',
-    className: 'tool-convert',
-  },
-];
+import { Archive, ArrowDown, ArrowRight, Download, FileText, Layers, Lock, Minus, Plus, Scan, ShieldCheck, Sliders } from '../components/icons';
 
 const faqs = [
-  ['Which tools are available right now?', 'NorthStar currently supports PDF merging, image compression, image resizing and conversion between JPEG, PNG and WebP.'],
-  ['Do I need an account to process files?', 'You can explore the tools without an account. Sign in and verify your email before running a processing job.'],
-  ['Can I change the order of my PDFs?', 'Yes. Arrange the files in the merger before starting, and the final PDF follows the order shown in your workspace.'],
-  ['Will compression preserve every detail?', 'Image compression can reduce quality, especially at lower settings or tight size limits. Use the quality controls and compare the actual result before downloading.'],
-  ['Are my uploads stored?', 'Files are processed in memory and are not saved as permanent uploads. Your dashboard keeps processing activity and usage totals, not uploaded file contents.'],
-  ['Can I download my files later?', 'Results are offered as direct downloads and are not kept for later retrieval. Save the finished file to your device before leaving the workspace.'],
+  ['Which tools can I use?', 'Merge and reorder PDFs, compress and resize images, or convert between JPEG, PNG, WebP and AVIF.'],
+  ['When do I need to sign in?', 'You can preview your files and explore settings before signing in. Processing and downloads use a verified account.'],
+  ['Can I choose the order of my PDFs?', 'Yes. Move each document into position in the merger. The resulting PDF follows your chosen order.'],
+  ['Will my image keep its resolution?', 'Original dimensions are preserved by default. You can set new dimensions or explicitly allow resizing to meet a target.'],
+  ['How do temporary downloads work?', 'Image outputs are available to your account for a limited time. Save your downloads before they expire or the service restarts.'],
+  ['What if my target size is too small?', 'NorthStar shows the closest result it reached with your settings. Compare the output, choose a different format or allow resizing.'],
 ];
 
-const steps = [
-  [Upload, 'Upload your files', 'Choose images or PDFs from your device and add them to the right workspace.'],
-  [Sliders, 'Customize your settings', 'Set image quality, output format, dimensions, or the order of your PDFs.'],
-  [Download, 'Download your results', 'Review the actual result and save it directly to your device.'],
-];
-
-function ProductPreview() {
-  return (
-    <div className="hero-preview" aria-label="NorthStar PDF and image workspace preview">
-      <div className="preview-window">
-        <aside className="preview-sidebar">
-          <div className="preview-mark"><img src="/compass-128.png" alt="" width="24" height="24" /><span>NORTHSTAR</span></div>
-          <Link className="preview-side-active" to="/pdf-merge"><Layers size={15} /> PDF tools</Link>
-          <Link to="/image-compress"><FileImage size={15} /> Image tools</Link>
-          <span><Lock size={15} /> In-memory processing</span>
-          <div className="preview-sidebar-foot"><span className="preview-avatar">N</span><span>Your workspace<small>Tools ready to use</small></span></div>
-        </aside>
-        <div className="preview-workspace">
-          <div className="preview-topline"><span>Workspace <b>/</b> PDF merge</span><span className="preview-secure"><Lock size={12} /> Private session</span></div>
-          <div className="preview-heading">
-            <div><span className="preview-eyebrow">PDF TOOL</span><h2>Merge your files</h2><p>Arrange, combine, and download.</p></div>
-            <span className="preview-tool-icon"><Layers size={21} /></span>
-          </div>
-          <Link className="preview-drop" to="/pdf-merge">
-            <span className="preview-upload-icon"><Upload size={19} /></span>
-            <span><b>Open the PDF merger</b><small>Choose PDFs from your device</small></span>
-            <span className="preview-add">Open tool <ArrowRight size={13} /></span>
-          </Link>
-          <div className="preview-file-list">
-            <Link className="preview-file" to="/pdf-merge"><span className="preview-file-icon pdf-icon"><FileText size={16} /></span><span>Merge PDF documents<small>Select and arrange your PDFs</small></span><ArrowRight className="file-handle" size={15} /></Link>
-            <Link className="preview-file" to="/image-compress"><span className="preview-file-icon image-icon"><FileImage size={16} /></span><span>Compress or resize images<small>Choose quality, size and format</small></span><ArrowRight className="file-handle" size={15} /></Link>
-          </div>
-          <div className="preview-bottom"><span><Check size={14} /> Files processed temporarily</span><Link className="preview-merge" to="/pdf-merge">Open merger <ArrowRight size={14} /></Link></div>
-        </div>
-      </div>
-      <span className="preview-float preview-float--image"><FileImage size={17} /> IMAGE</span>
-      <span className="preview-float preview-float--pdf"><FileText size={17} /> PDF</span>
-    </div>
-  );
+function Headline({ lines, hero = false }) {
+  const Tag = hero ? 'h1' : 'h2';
+  return <Tag className="display-type">{lines.map((line, i) => <span className="line-mask" key={line}><span>{line}{hero && i === 1 && <b>.</b>}</span></span>)}</Tag>;
 }
 
-function ToolCard({ tool, index }) {
-  const Icon = tool.icon;
-
-  const handlePointerMove = (event) => {
-    if (event.pointerType === 'touch' || window.matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) / bounds.width;
-    const y = (event.clientY - bounds.top) / bounds.height;
-    event.currentTarget.style.setProperty('--pointer-x', `${x * 100}%`);
-    event.currentTarget.style.setProperty('--pointer-y', `${y * 100}%`);
-    event.currentTarget.style.setProperty('--tilt-x', `${(0.5 - y) * 3}deg`);
-    event.currentTarget.style.setProperty('--tilt-y', `${(x - 0.5) * 4}deg`);
-  };
-
-  const resetPointer = (event) => {
-    event.currentTarget.style.setProperty('--tilt-x', '0deg');
-    event.currentTarget.style.setProperty('--tilt-y', '0deg');
-  };
-
-  return (
-    <Reveal
-      as="article"
-      className={`studio-tool premium-tool ${tool.className}`}
-      delay={index * 80}
-      onPointerMove={handlePointerMove}
-      onPointerLeave={resetPointer}
-    >
-      <div className="premium-tool-top"><span className="tool-icon"><Icon size={23} strokeWidth={1.8} /></span><span className="tool-tag">{tool.tag}</span></div>
-      <h3><Link to={tool.href}>{tool.name}</Link></h3>
-      <p>{tool.detail}</p>
-      <Link className="tool-launch" to={tool.href}>Open tool <ArrowRight size={15} /></Link>
-    </Reveal>
-  );
+function Action({ to, children, secondary = false }) {
+  return <Link className={'ed-action' + (secondary ? ' secondary' : '')} to={to}>{children}<ArrowRight size={18}/></Link>;
 }
 
-function SecurityIllustration() {
-  return (
-    <div className="security-art" aria-hidden="true">
-      <span className="security-orbit security-orbit-one"><FileText size={21} /></span>
-      <span className="security-orbit security-orbit-two"><FileImage size={20} /></span>
-      <span className="security-orbit security-orbit-three"><Lock size={18} /></span>
-      <span className="security-shield"><ShieldCheck size={72} strokeWidth={1.35} /></span>
+function ImageStudy() {
+  const [split, setSplit] = useState(52);
+  return <figure className="image-study">
+    <div className="study-picture" style={{'--split': split + '%'}}>
+      <img src="/alpine-comparison.webp" width="780" height="520" loading="lazy" alt="Compressed alpine landscape"/>
+      <img className="study-original" src="/alpine-field.webp" width="780" height="520" loading="lazy" alt="Original alpine landscape"/>
+      <span className="study-divider" aria-hidden="true"><b>↔</b></span>
+      <input type="range" min="0" max="100" value={split} onChange={e=>setSplit(Number(e.target.value))} aria-label="Original image reveal" aria-valuetext={split + '% original'}/>
     </div>
-  );
+    <figcaption><span>Original · 75,188 B</span><span>WebP · 18,450 B</span></figcaption>
+  </figure>;
+}
+
+function ResizeStudy() {
+  const [width, setWidth] = useState(624);
+  return <figure className="resize-study">
+    <div className="resize-board"><div className="resize-frame" style={{width: (width / 780 * 88) + '%'}}>
+      <img loading="lazy" width="780" height="520" src="/alpine-field.webp" alt="Alpine landscape resize preview"/>
+      <i/><i/><i/><i/>
+    </div></div>
+    <figcaption><label htmlFor="resize-study">Preview width</label><output htmlFor="resize-study">{width} × {Math.round(width*2/3)} px</output></figcaption>
+    <input id="resize-study" type="range" min="240" max="780" step="3" value={width} onChange={e=>setWidth(Number(e.target.value))}/>
+  </figure>;
+}
+
+function DocumentStack() {
+  return <div className="document-stack" aria-label="Three documents arranged in merge order">
+    {['01','02','03'].map((n,i)=><div key={n} className={'stack-sheet sheet-'+i}><div><FileText size={24}/><span>PDF / {n}</span></div><b>{n}</b><hr/><hr/></div>)}
+  </div>;
 }
 
 export default function Home() {
-  const [target, setTarget] = useState('100kb');
+  const root = useRef(null);
   const [openFaq, setOpenFaq] = useState(0);
-  const heroRef = useRef(null);
-  const pointerFrame = useRef(0);
-  const pointerPosition = useRef({ x: 0, y: 0 });
-
+  const [target, setTarget] = useState('100kb');
   useEffect(() => {
     document.title = 'NorthStar — Your files. Made simple.';
-    return () => cancelAnimationFrame(pointerFrame.current);
+    let disposed = false;
+    let stop;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData) {
+      import('../lib/homeMotion').then(({ animateHome }) => {
+        if (!disposed) stop = animateHome(root.current);
+      }).catch(() => {});
+    }
+    return () => { disposed = true; stop?.(); };
   }, []);
 
-  const moveHeroPointer = (event) => {
-    if (event.pointerType === 'touch' || window.matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches) return;
-    const bounds = heroRef.current?.getBoundingClientRect();
-    if (!bounds) return;
-    pointerPosition.current = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
-    if (pointerFrame.current) return;
-    pointerFrame.current = requestAnimationFrame(() => {
-      heroRef.current?.style.setProperty('--cursor-x', `${pointerPosition.current.x}px`);
-      heroRef.current?.style.setProperty('--cursor-y', `${pointerPosition.current.y}px`);
-      pointerFrame.current = 0;
-    });
-  };
-
-  const trackSectionPointer = (event) => {
-    if (event.pointerType === 'touch' || window.matchMedia('(pointer: coarse), (prefers-reduced-motion: reduce)').matches) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    event.currentTarget.style.setProperty('--cursor-x', `${(x / bounds.width) * 100}%`);
-    event.currentTarget.style.setProperty('--cursor-y', `${(y / bounds.height) * 100}%`);
-    event.currentTarget.style.setProperty('--shift-x', `${((x / bounds.width) - .5) * 12}px`);
-    event.currentTarget.style.setProperty('--shift-y', `${((y / bounds.height) - .5) * 12}px`);
-  };
-
-  return (
-    <div className="studio-home brutal-home">
-      <section ref={heroRef} className="studio-hero brutal-hero" onPointerMove={moveHeroPointer}>
-        <div className="hero-pointer-star" aria-hidden="true"><Star size={31} /></div>
-        <div className="studio-width hero-layout">
-          <div className="hero-copy">
-            <p className="studio-kicker"><span className="kicker-rule" /> YOUR DIGITAL FILE WORKSPACE</p>
-            <h1><span>YOUR FILES.</span><span>MADE <em>SIMPLE.</em></span></h1>
-            <p className="studio-intro">Compress, convert, merge and resize your files. Everything you need, in one powerful workspace.</p>
-            <div className="studio-actions">
-              <Link className="studio-primary magnetic-action" to="/#pdf-tools">Explore all tools <ArrowRight size={17} /></Link>
-              <Link className="studio-secondary magnetic-action" to="/signup">Get started <ArrowRight size={17} /></Link>
-            </div>
-          </div>
-          <ProductPreview />
+  return <div className="editorial-home" ref={root}>
+    <section className="ed-hero" data-surface="white">
+      <div className="hero-spread">
+        <div className="hero-words">
+          <p className="ed-label"><NorthStarMark/> File processing studio</p>
+          <Headline hero lines={['YOUR FILES.', 'MADE SIMPLE']}/>
+          <p className="ed-lead">A precise toolkit for everyday files. Merge documents, compress images, and resize with control over every pixel.</p>
+          <div className="ed-actions"><Action to="/#pdf-tools">Explore tools</Action><Action secondary to="/image-compress">Compress an image</Action></div>
         </div>
-        <span className="hero-star hero-star-one" aria-hidden="true">✦</span>
-        <span className="hero-star hero-star-two" aria-hidden="true">✳</span>
-      </section>
+        <div className="assembly-figure"><FileAssembly/></div>
+      </div>
+      <div className="hero-baseline"><a href="#pdf-tools"><ArrowDown size={15}/> Scroll to explore</a><span>PDF <i/> JPG <i/> PNG <i/> WEBP <i/> AVIF</span></div>
+    </section>
 
-      <section id="pdf-tools" className="brutal-section pdf-section" onPointerMove={trackSectionPointer}>
-        <div className="studio-width">
-          <div className="brutal-section-head">
-            <div><p className="studio-kicker"><span className="kicker-rule" /> 01 / PDF WORKSPACE</p><h2>POWERFUL.<br />PDF TOOLS.</h2><p className="section-lead">Manage your documents without the complexity.</p></div>
-            <a className="round-down" href="#image-tools" aria-label="Scroll to image tools"><ChevronDown size={20} /></a>
-          </div>
-          <div className="pdf-feature-grid">
-            {pdfTools.map((tool, index) => <ToolCard key={tool.name} tool={tool} index={index} />)}
-            <Reveal className="pdf-workflow-card">
-              <span className="tool-tag">A CLEANER DOCUMENT WORKFLOW</span>
-              <h3>Arrange.<br />Combine.<br /><span>Done.</span></h3>
-              <div className="merge-illustration" aria-hidden="true"><FileText className="merge-page merge-page-one" size={58} /><FileText className="merge-page merge-page-two" size={58} /><ArrowRight size={22} /><Layers size={43} /></div>
-              <p>Reorder PDFs before merging, then download the combined document.</p>
-            </Reveal>
-          </div>
-          <p className="section-footnote">NorthStar currently supports PDF merging. Other PDF actions are not listed until their processing APIs are available.</p>
-        </div>
-      </section>
+    <section id="pdf-tools" className="ed-section ed-pdf" data-surface="lavender">
+      <div className="ed-copy"><p className="ed-label"><Layers/> Document workspace</p><Headline lines={['POWERFUL.','PDF TOOLS.']}/><p className="ed-lead">Bring a collection of documents into one PDF, in the order you choose.</p></div>
+      <Link className="pdf-tool-card" to="/pdf-merge"><div className="card-top"><Layers size={36}/><span className="ed-label">PDF → PDF</span></div><div><h3>Merge PDFs</h3><p>Inspect page counts, arrange your files and download a single document.</p></div><span className="card-open">Open merger <ArrowRight/></span></Link>
+    </section>
 
-      <section id="image-tools" className="brutal-section image-section" onPointerMove={trackSectionPointer}>
-        <div className="studio-width">
-          <div className="brutal-section-head image-section-head">
-            <div><p className="studio-kicker"><span className="kicker-rule" /> 02 / IMAGE WORKSPACE</p><h2>MAKE EVERY<br />PIXEL COUNT.</h2><p className="section-lead">Fine-tune quality, dimensions and format for your next destination.</p></div>
-            <label className="target-select target-select-premium"><span>Quick resize target</span>
-              <select value={target} onChange={(event) => setTarget(event.target.value)} aria-label="Quick resize target">
-                {['20kb','50kb','100kb','200kb','500kb','1mb','2mb','5mb'].map((size) => <option key={size} value={size}>{size.replace(/(kb|mb)/, ' $1').toUpperCase()}</option>)}
-              </select><ChevronDown size={13} />
-            </label>
-          </div>
-          <div className="studio-tool-grid image-tool-grid">
-            {imageTools.map((tool, index) => (
-              <ToolCard
-                key={tool.name}
-                tool={tool.name === 'Resize to a target size' ? { ...tool, href: `/image-resize?target=${target}` } : tool}
-                index={index}
-              />
-            ))}
-          </div>
-          <div className="image-section-foot">
-            <span><Check size={15} /> Compare real results in the image workspace</span>
-            <span><Lock size={15} /> Original files stay unchanged</span>
-          </div>
-          <p className="quality-note">Tight file-size limits can reduce image quality. Review your result before downloading.</p>
-        </div>
-      </section>
+    <section id="image-tools" className="ed-section" data-surface="ice">
+      <div className="ed-copy"><p className="ed-label"><Sliders/> Image compressor</p><Headline lines={['LESS SIZE.','MORE CLARITY.']}/><p className="ed-lead">Slide across a real WebP encode. Choose your own quality, compare the detail and see the exact bytes saved.</p><div className="ed-actions"><Action to="/image-compress">Compress images</Action><Link className="ed-text-link" to="/image-compress?format=webp">Convert a format</Link></div></div>
+      <ImageStudy/>
+    </section>
 
-      <section id="about" className="brutal-section feature-section" onPointerMove={trackSectionPointer}>
-        <div className="studio-width">
-          <div className="feature-heading"><p className="studio-kicker"><span className="kicker-rule" /> 03 / MADE FOR YOUR FLOW</p><h2>LESS FRICTION.<br /><span>MORE FOCUS.</span></h2></div>
-          <div className="feature-grid">
-            <Reveal className="feature-card feature-card-large"><span className="feature-number">01</span><span className="feature-icon"><Sliders size={21} /></span><span className="tool-tag">YOUR SETTINGS, YOUR CALL</span><h3>Useful control.<br />No clutter.</h3><p>Choose image quality, formats, dimensions and file-size limits with clear controls.</p><div className="feature-bars" aria-hidden="true"><span /><span /><span /><span /></div></Reveal>
-            <Reveal className="feature-card" delay={80}><span className="feature-number">02</span><span className="feature-icon"><Download size={21} /></span><span className="tool-tag">DIRECT DOWNLOADS</span><h3>Ready when you are.</h3><p>Save your output to your device when processing finishes.</p></Reveal>
-            <Reveal className="feature-card" delay={160}><span className="feature-number">03</span><span className="feature-icon"><Zap size={21} /></span><span className="tool-tag">A SIMPLE WORKSPACE</span><h3>Find your next step.</h3><p>PDF and image tasks are grouped into one clear, easy-to-navigate place.</p></Reveal>
-          </div>
-        </div>
-      </section>
+    <section id="image-resizer" className="ed-section" data-surface="lime">
+      <div className="ed-copy"><p className="ed-label"><Scan/> Image resizer</p><Headline lines={['ANY SIZE.','EVERY PIXEL.']}/><p className="ed-lead">Set pixel dimensions or choose a file-size target. Keep the original proportions with aspect-ratio locking.</p>
+      <div className="ed-actions"><label className="target-field">Size target<select value={target} onChange={e=>setTarget(e.target.value)}>{['20kb','50kb','100kb','200kb','500kb','1mb','2mb','5mb'].map(t=><option key={t} value={t}>{t.replace(/(kb|mb)/,' $1').toUpperCase()}</option>)}</select></label><Action to={'/image-resize?target='+target}>Resize an image</Action></div></div><ResizeStudy/>
+    </section>
 
-      <section id="how-it-works" className="brutal-section how-section" onPointerMove={trackSectionPointer}>
-        <div className="studio-width premium-how">
-          <div className="how-title"><p className="studio-kicker"><span className="kicker-rule" /> 04 / HOW IT WORKS</p><h2>THREE STEPS.<br />BACK TO YOU.</h2><p className="section-lead">Simple tools, clear choices, files ready to save.</p></div>
-          <ol className="timeline">
-            {steps.map(([Icon, title, detail], index) => <Reveal as="li" key={title} delay={index * 90}><span className="step-count">0{index + 1}</span><span className="step-icon"><Icon size={20} /></span><div><h3>{title}</h3><p>{detail}</p></div></Reveal>)}
-          </ol>
-        </div>
-      </section>
+    <section id="pdf-merger" className="ed-section merger-showcase" data-surface="yellow">
+      <div className="ed-copy"><p className="ed-label"><FileText/> PDF merger</p><Headline lines={['MANY FILES.','ONE DOCUMENT.']}/><p className="ed-lead">Stack reports, forms and supporting pages into a single file. Each document keeps its place.</p><Action to="/pdf-merge">Arrange documents</Action></div><DocumentStack/>
+    </section>
 
-      <section id="security" className="brutal-section security-section" onPointerMove={trackSectionPointer}>
-        <div className="studio-width security-layout">
-          <div className="security-copy"><p className="studio-kicker"><span className="kicker-rule" /> 05 / SECURITY &amp; PRIVACY</p><h2>YOUR FILES.<br /><span>STILL YOURS.</span></h2><p className="section-lead">Uploads are handled in memory, and the app does not keep permanent copies of your processed files. Your dashboard stores usage activity, not file contents.</p><Link className="text-arrow" to="/privacy">Read our privacy details <ArrowRight size={16} /></Link></div>
-          <SecurityIllustration />
-        </div>
-      </section>
+    <section id="about" className="ed-section feature-showcase" data-surface="peach">
+      <div><p className="ed-label"><NorthStarMark/> Workspace features</p><Headline lines={['LESS FRICTION.','MORE FOCUS.']}/></div>
+      <div className="feature-list">{[[Sliders,'Fine-grained controls','Choose quality, format, dimensions and target size.'],[Scan,'Side-by-side inspection','Zoom into your original and the actual encoded output.'],[Archive,'One download or a batch','Name your files and save them individually or together in a ZIP.']].map(([Icon,title,detail],i)=><article key={title}><span className="ed-label">0{i+1}</span><Icon/><div><h3>{title}</h3><p>{detail}</p></div></article>)}</div>
+    </section>
 
-      <section id="faq" className="brutal-section faq-section" onPointerMove={trackSectionPointer}><div className="studio-width faq-layout">
-        <div><p className="studio-kicker"><span className="kicker-rule" /> 06 / FAQ</p><h2>GOOD<br />QUESTIONS.</h2><p className="section-lead">Straight answers about the tools and your files.</p></div>
-        <div>{faqs.map(([question, answer], index) => {
-          const open = openFaq === index;
-          return <Reveal as="div" variant="fade-in" className={`faq-item${open ? ' open' : ''}`} key={question}>
-            <h3><button type="button" className="faq-q" aria-expanded={open} aria-controls={`answer-${index}`} onClick={() => setOpenFaq(open ? -1 : index)}>{question}<span className="faq-toggle">{open ? <Minus size={16} /> : <Plus size={16} />}</span></button></h3>
-            <div className="faq-a" id={`answer-${index}`} aria-hidden={!open} inert={!open}><div><p>{answer}</p></div></div>
-          </Reveal>;
-        })}</div>
-      </div></section>
+    <section id="security" className="ed-section" data-surface="white">
+      <div><p className="ed-label"><ShieldCheck/> Technology & privacy</p><Headline lines={['INSIDE THE','ENGINE.']}/><p className="ed-lead">Temporary outputs belong to your verified account. Download them while your session and files are available.</p><Link className="ed-text-link" to="/privacy">Read the privacy details</Link></div>
+      <div className="engine-list">{[[Scan,'Sharp','Image transforms and format conversion'],[Sliders,'MozJPEG','JPEG encoding and detail control'],[Lock,'Oxipng','Lossless PNG optimization']].map(([Icon,name,detail])=><div key={name}><Icon/><h3>{name}</h3><p>{detail}</p></div>)}</div>
+    </section>
 
-      <section className="final-cta" onPointerMove={trackSectionPointer}>
-        <div className="studio-width final-cta-inner">
-          <span className="cta-shape cta-shape-one" aria-hidden="true" />
-          <span className="cta-shape cta-shape-two" aria-hidden="true" />
-          <p className="studio-kicker"><span className="kicker-rule" /> YOUR NEXT FILE STARTS HERE</p>
-          <h2>MAKE IT<br /><span>HAPPEN.</span></h2>
-          <div className="final-cta-actions"><Link className="cta-black-button" to="/signup">Get started <ArrowRight size={17} /></Link><Link className="cta-text-link" to="/#pdf-tools">Explore tools <ArrowRight size={16} /></Link></div>
-        </div>
-      </section>
-    </div>
-  );
+    <section id="faq" className="ed-section faq-showcase" data-surface="silver"><div><p className="ed-label">Help & support</p><Headline lines={['GOOD','QUESTIONS.']}/></div><div>{faqs.map(([q,a],i)=>{
+      const open=openFaq===i;
+      return <Reveal as="div" variant="fade-in" key={q} className={'faq-item'+(open?' open':'')}><h3><button className="faq-q" aria-expanded={open} aria-controls={'answer-'+i} onClick={()=>setOpenFaq(open?-1:i)}>{q}{open?<Minus/>:<Plus/>}</button></h3><div className="faq-a" id={'answer-'+i} aria-hidden={!open} inert={!open}><div><p>{a}</p></div></div></Reveal>;
+    })}</div></section>
+    <section className="ed-section ed-cta" data-surface="orange"><div><Headline lines={["LET'S MAKE",'IT HAPPEN.']}/><div className="ed-actions"><Action to="/#pdf-tools">Explore tools</Action><Link className="ed-text-link" to="/signup">Create an account</Link></div></div><ArrowRight className="cta-arrow" aria-hidden="true"/></section>
+  </div>;
 }
