@@ -48,7 +48,7 @@ NORTHSTAR PDF COMPRASSOR
 
 ## Requirements
 
-- Node.js 18+ (developed on Node 24)
+- Node.js 22 or newer (Render uses Node 22)
 - MongoDB Atlas, or a local MongoDB server, configured through `MONGODB_URI`
 - npm
 
@@ -188,8 +188,10 @@ expire after `IMAGE_TEMP_TTL_MINUTES` (60 by default). Restarts invalidate downl
 The image engine uses Sharp's MozJPEG, WebP and AVIF codecs and the bundled
 single-threaded Oxipng WASM codec. The Render build runs the codec tests on its
 own host before Vite builds the UI. Target sizes use decimal units. Presets
-bound the quality search, which encodes each candidate from the original. PNG
-stays lossless. The optional SSIM estimate compares resized grayscale previews
+bound the quality search, and Custom Quality keeps the selected encoder quality.
+Each attempt reads the original. An eligible original that already meets a lossy
+target can be returned byte-for-byte. Dimension reduction for a target requires
+the explicit scaling option. PNG stays lossless. The optional SSIM estimate compares resized grayscale previews
 on a white background and does not measure perceived clarity.
 
 The health endpoint returns HTTP 503 until MongoDB is connected. Verify it at

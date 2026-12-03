@@ -286,7 +286,7 @@ export default function CompressionSettings({
             })}
           </div>
           <p id="max-output-size-help" className="text-dim text-sm" style={{ fontSize: '0.75rem' }}>
-            Target is a maximum (1 KB = 1,000 B, 1 MB = 1,000,000 B). Resolution is never reduced silently.
+            1 KB = 1,000 bytes. 1 MB = 1,000,000 bytes. Custom Quality keeps your selected quality when targeting a size.
           </p>
         </div>
 
@@ -357,7 +357,7 @@ export default function CompressionSettings({
 
       {/* Quality & Safety toggles */}
       <div className="ic-advanced-row mt-20">
-        <label className="check-row text-sm"><input type="checkbox" checked={settings.format === 'png' || (canToggleLossless && settings.lossless)}
+        <label className="check-row text-sm"><input type="checkbox" checked={(formats.length > 0 && formats.every(format => format === 'png')) || (canToggleLossless && settings.lossless)}
           disabled={busy || !canToggleLossless} onChange={e => onPatch({ lossless: e.target.checked })} />
           Lossless encoding (PNG always, WebP and AVIF optional)</label>
         <label className="check-row text-sm">

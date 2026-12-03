@@ -1,7 +1,8 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
 const jobs = require('../lib/imageJobs');
-const archiver = require('archiver');
+const { createReadStream } = require('node:fs');
+const { pipeline } = require('node:stream/promises');
 const JSZip = require('jszip');
 const config = require('../config/env');
 const {
@@ -18,7 +19,6 @@ const {
 const {
   FORMAT_EXT,
   parseSettings,
-  inspectImage,
   mapWithConcurrency,
 } = require('../lib/imageEngine');
 const tempStore = require('../lib/tempStore');
@@ -217,7 +217,7 @@ router.post('/upload', compressLimiter, requireAuth, requireVerified, jobs.admit
       }
 
       try {
-        const meta = await inspectImage(file.buffer, file.originalname);
+        const meta = await jobs.inspect(file, req.imageSignal);
         const safeName = sanitizeFilename(file.originalname, 'image');
         const ext = FORMAT_EXT[valid.format] || 'bin';
         const staged = await tempStore.saveBuffer({
@@ -227,7 +227,7 @@ router.post('/upload', compressLimiter, requireAuth, requireVerified, jobs.admit
           ext,
           originalName: safeName,
           downloadName: safeName,
-          mime: file.mimetype || `image/${valid.format}`,
+          mime: `image/${valid.format}`,
           ttlMs: Math.min(config.image.tempTtlMs, 30 * 60 * 1000),
         });
         createdKeys.push(staged.key);
@@ -254,6 +254,7 @@ router.post('/upload', compressLimiter, requireAuth, requireVerified, jobs.admit
       throw new HttpError(errors[0].status || 415, errors[0].error);
     }
 
+    req.imageSignal.throwIfAborted();
     return res.status(201).json({ files: uploaded, errors });
   } catch (error) {
     await Promise.all(createdKeys.map((k) => tempStore.removeEntry(k)));
@@ -327,6 +328,7 @@ router.post('/compress', compressLimiter, requireAuth, requireVerified, jobs.adm
 
     await recordActivity(req.user?._id, { fileCount: results.length, inputBytes, outputBytes });
 
+    req.imageSignal.throwIfAborted();
     return res.json({
       settings,
       summary: {
@@ -341,9 +343,9 @@ router.post('/compress', compressLimiter, requireAuth, requireVerified, jobs.adm
       errors: failures,
     });
   } catch (error) {
+    tempKeysToDelete.push(...outputKeys);
     return next(error);
   } finally {
-    if (!res.headersSent || req.imageSignal.aborted) tempKeysToDelete.push(...outputKeys);
     if (tempKeysToDelete.length > 0) {
       await Promise.all(tempKeysToDelete.map((k) => tempStore.removeEntry(k)));
     }
@@ -371,15 +373,22 @@ async function handleBatchZip(req, res, next) {
       }
       res.setHeader('Content-Disposition', contentDisposition('northstar_images.zip'));
       res.type('application/zip');
-      const archive = archiver('zip', { store: true });
-      res.on('close', () => archive.abort());
-      archive.on('error', () => res.destroy());
-      archive.on('warning', () => res.destroy());
-      archive.pipe(res);
-      for (const entry of files) archive.file(entry.path, { name: entry.name });
-      await archive.finalize();
+      const zip = new JSZip();
+      const inputs = files.map(({ path, name }) => {
+        const stream = createReadStream(path);
+        zip.file(name, stream);
+        return stream;
+      });
+      const archive = zip.generateNodeStream({ streamFiles: true, compression: 'STORE' });
+      for (const input of inputs) input.once('error', error => archive.destroy(error));
+      try {
+        await pipeline(archive, res);
+      } catch (error) {
+        if (!res.destroyed) throw error;
+      } finally {
+        for (const input of inputs) input.destroy();
+      }
       return;
-
     }
     const resolved = await resolveInputFiles(req);
     tempKeysToDelete = resolved.tempKeysToDelete;
@@ -404,6 +413,8 @@ async function handleBatchZip(req, res, next) {
         downloadName: 'northstar_compressed_images.zip',
         mime: 'application/zip',
       });
+      outputKeys.push(savedZip.key);
+      req.imageSignal.throwIfAborted();
       return res.json({
         count: items.length,
         zipSize: zipBuffer.length,
@@ -417,9 +428,9 @@ async function handleBatchZip(req, res, next) {
     res.setHeader('Content-Disposition', contentDisposition('northstar_compressed_images.zip'));
     return res.send(zipBuffer);
   } catch (error) {
+    tempKeysToDelete.push(...outputKeys);
     return next(error);
   } finally {
-    if (!res.headersSent || req.imageSignal.aborted) tempKeysToDelete.push(...outputKeys);
     if (tempKeysToDelete.length > 0) {
       await Promise.all(tempKeysToDelete.map((k) => tempStore.removeEntry(k)));
     }
@@ -488,11 +499,12 @@ router.post('/convert', compressLimiter, requireAuth, requireVerified, jobs.admi
     }
 
     await recordActivity(req.user?._id, { fileCount: results.length, inputBytes, outputBytes });
+    req.imageSignal.throwIfAborted();
     return res.json({ results, errors: failures });
   } catch (error) {
+    tempKeysToDelete.push(...outputKeys);
     return next(error);
   } finally {
-    if (!res.headersSent || req.imageSignal.aborted) tempKeysToDelete.push(...outputKeys);
     if (tempKeysToDelete.length > 0) {
       await Promise.all(tempKeysToDelete.map((k) => tempStore.removeEntry(k)));
     }

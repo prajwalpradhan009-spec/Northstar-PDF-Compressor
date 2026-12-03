@@ -81,6 +81,22 @@ function isAcceptedImage(file) {
   return ACCEPTED_MIME.includes(type) || ACCEPTED_EXT.includes(ext);
 }
 
+function batchResult(results, errors) {
+  if (!results.length && !errors.length) return null;
+  const originalSize = results.reduce((sum, row) => sum + row.originalSize, 0);
+  const compressedSize = results.reduce((sum, row) => sum + row.compressedSize, 0);
+  return {
+    results, errors,
+    summary: { count: results.length, originalSize, compressedSize,
+      savedPercent: originalSize ? Math.round(100 * (1 - compressedSize / originalSize)) : 0 },
+  };
+}
+
+function withoutImage(batch, id) {
+  return batch && batchResult(batch.results.filter(row => row.sourceId !== id),
+    batch.errors.filter(row => row.sourceId !== id));
+}
+
 export default function ImageCompressor({ resize = false }) {
   const [params] = useSearchParams();
   const target = /^(20|50|100|200|500)(kb)$|^([125])(mb)$/.exec(params.get('target') || '');
@@ -113,6 +129,7 @@ export default function ImageCompressor({ resize = false }) {
 
   const abortRef = useRef(null);
   const previews = useRef(new Map());
+  const outputKeys = useRef(new Set());
   const pendingActionRef = useRef(null);
   const timer = useRef(null);
 
@@ -141,12 +158,21 @@ export default function ImageCompressor({ resize = false }) {
     saveToolSettings('image', { settings });
   }, [settings]);
 
+  useEffect(() => {
+    const current = new Set(results?.results.map(row => row.downloadFilename));
+    const discarded = [...outputKeys.current].filter(key => !current.has(key));
+    outputKeys.current = current;
+    if (discarded.length) imagesApi.cleanup(discarded).catch(() => {});
+  }, [results]);
+
   useEffect(
     () => () => {
       abortRef.current?.abort();
       clearTimeout(timer.current);
       previews.current.forEach((url) => URL.revokeObjectURL(url));
       previews.current.clear();
+      if (outputKeys.current.size) imagesApi.cleanup([...outputKeys.current]).catch(() => {});
+      outputKeys.current.clear();
     },
     [],
   );
@@ -159,17 +185,16 @@ export default function ImageCompressor({ resize = false }) {
   const addImages = useCallback(
     (incoming, replaceId = null) => {
       const accepted = [];
-      let rejected = 0;
-      let tooBig = 0;
+      const issues = [];
 
       const slots = replaceId ? 1 : limits.maxFiles - images.length;
       for (const file of incoming) {
         if (!isAcceptedImage(file)) {
-          rejected += 1;
+          issues.push(`${file.name} has an unsupported format.`);
           continue;
         }
         if (file.size > limits.maxUploadMb * 1024 * 1024) {
-          tooBig += 1;
+          issues.push(`${file.name} exceeds the ${limits.maxUploadMb} MB limit.`);
           continue;
         }
         if (accepted.length >= slots) { error("Image queue is full."); break; }
@@ -185,12 +210,7 @@ export default function ImageCompressor({ resize = false }) {
         });
       }
 
-      if (rejected) {
-        error(`${rejected} file${rejected === 1 ? '' : 's'} skipped — only JPG, PNG, WEBP and AVIF are supported.`);
-      }
-      if (tooBig) {
-        error(`${tooBig} file${tooBig === 1 ? '' : 's'} skipped — the limit is ${limits.maxUploadMb} MB per image.`);
-      }
+      if (issues.length) error(issues.join(' '));
 
       if (!accepted.length) {
         setDropState('error');
@@ -210,7 +230,7 @@ export default function ImageCompressor({ resize = false }) {
       setDropState('success');
       clearTimeout(timer.current);
       timer.current = setTimeout(() => setDropState('normal'), 1100);
-      setResults(null);
+      if (replaceId) setResults(current => withoutImage(current, replaceId));
 
       accepted.forEach((item) => {
         const probe = new Image();
@@ -232,20 +252,16 @@ export default function ImageCompressor({ resize = false }) {
       previews.current.delete(id);
     }
     setImages((current) => current.filter((item) => item.id !== id));
-    setResults(null);
+    setResults(current => withoutImage(current, id));
   }, []);
 
   const clearAll = useCallback(() => {
     previews.current.forEach((url) => URL.revokeObjectURL(url));
     previews.current.clear();
-    if (results?.results?.length && isAuthenticated && isVerified) {
-      const keys = results.results.map((r) => r.downloadFilename).filter(Boolean);
-      if (keys.length) imagesApi.cleanup(keys).catch(() => {});
-    }
     setImages([]);
     setResults(null);
     setCompareItem(null);
-  }, [results, isAuthenticated, isVerified]);
+  }, []);
 
   const buildForm = useCallback((item, override = null) => {
     const s = override ? { ...settings, ...override } : settings;
@@ -269,7 +285,7 @@ export default function ImageCompressor({ resize = false }) {
     return form;
   }, [settings]);
 
-  const runCompress = useCallback(async (overrideSettings = null, retryOnly = false) => {
+  const runCompress = useCallback(async (overrideSettings = null, retryOnly = false, sourceId = null) => {
     if (busy || abortRef.current) return;
     if (!images.length) {
       error('Add at least one image to process.');
@@ -281,25 +297,22 @@ export default function ImageCompressor({ resize = false }) {
       return;
     }
 
-    if (overrideSettings) {
-      setSettings((curr) => ({ ...curr, ...overrideSettings }));
-    }
-
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
 
     setBusy(true);
-    const queue = retryOnly ? images.filter(item => results?.errors.some(row => row.sourceId === item.id)) : images;
-    const completed = retryOnly ? [...results.results] : [];
-    const failures = [];
+    const previous = results?.results || [];
+    const queue = images.filter(item => {
+      if (sourceId) return item.id === sourceId;
+      if (retryOnly) return results?.errors.some(row => row.sourceId === item.id);
+      return !previous.some(row => row.sourceId === item.id) || results?.errors.some(row => row.sourceId === item.id);
+    });
+    const completed = [...previous];
+    const pendingIds = new Set(queue.map(item => item.id));
+    const failures = (results?.errors || []).filter(row => !pendingIds.has(row.sourceId));
     const publish = () => {
-      const originalSize = completed.reduce((total, row) => total + row.originalSize, 0);
-      const compressedSize = completed.reduce((total, row) => total + row.compressedSize, 0);
-      setResults({ results: [...completed], errors: [...failures], summary: {
-        count: completed.length, originalSize, compressedSize,
-        savedPercent: originalSize ? Math.round(100 * (1 - compressedSize / originalSize)) : 0,
-      } });
+      setResults(batchResult([...completed], [...failures]));
     };
     publish();
     try {
@@ -312,7 +325,10 @@ export default function ImageCompressor({ resize = false }) {
         progress(0);
         try {
           const data = await imagesApi.compressWithProgress(buildForm(item, overrideSettings), controller.signal, progress);
-          completed.push({ ...data.results[0], sourceId: item.id });
+          const row = { ...data.results[0], sourceId: item.id };
+          const prior = completed.findIndex(entry => entry.sourceId === item.id);
+          if (prior === -1) completed.push(row);
+          else completed[prior] = row;
         } catch (err) {
           if (controller.signal.aborted || [401, 403].includes(err.status)) throw err;
           failures.push({ sourceId: item.id, error: err.message });
@@ -348,7 +364,7 @@ export default function ImageCompressor({ resize = false }) {
       if (!result) return;
       try {
         downloadBlob(await imagesApi.download(result.downloadFilename), result.name);
-        success(`Downloaded ${result.name}`);
+        success(`Download started for ${result.name}`);
       } catch (err) { error(err.message); }
     },
     [success, error],
@@ -374,7 +390,7 @@ export default function ImageCompressor({ resize = false }) {
     try {
       const { blob, name } = await imagesApi.compressAndZip({ outputs: results.results.map(row => ({ key: row.downloadFilename, name: row.name })) }, controller.signal);
       downloadBlob(blob, name);
-      success(`Downloaded ${name} (${formatBytes(blob.size)})`);
+      success(`Download started for ${name} (${formatBytes(blob.size)})`);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       if (err?.status === 401 || err?.status === 403) {
@@ -500,7 +516,7 @@ export default function ImageCompressor({ resize = false }) {
               onReplace={(id, file) => addImages([file], id)}
               onRename={(id, name) => setResults(current => ({ ...current, results: current.results.map(row =>
                 row.sourceId === id ? { ...row, name } : row) }))}
-              onRetryWithOption={(override) => runCompress(override)}
+              onRetryWithOption={(id, override) => runCompress(override, false, id)}
             />
 
             {results?.errors?.length > 0 && <button className="glass-button" disabled={busy} onClick={() => runCompress(null, true)}>Retry failed images</button>}
@@ -526,7 +542,8 @@ export default function ImageCompressor({ resize = false }) {
             )}
 
             <div className="action-row mt-26" style={{ justifyContent: 'flex-start' }}>
-              <button type="button" className="glass-button glass-button--lg" onClick={() => runCompress()} disabled={busy}>
+              <button type="button" className="glass-button glass-button--lg" onClick={() => runCompress()}
+                disabled={busy || (results?.results.length === images.length && !results?.errors.length)}>
                 {busy ? <Loader text="Processing…" /> : <><Zap /> {resize ? 'Resize & Compress' : 'Compress Images'}</>}
               </button>
               <button
@@ -546,10 +563,11 @@ export default function ImageCompressor({ resize = false }) {
             <div className="result-icon" aria-hidden="true">
               <CheckCircle2 />
             </div>
-            <h2 className="result-title">Compression Complete</h2>
+            <h2 className="result-title">{results.results.length === images.length && !results.errors.length
+              ? 'Compression Complete' : 'Available downloads'}</h2>
             <p className="result-sub">
               {results.summary.count} image{results.summary.count === 1 ? '' : 's'} processed
-              {settings.format !== 'original' ? ` · output ${settings.format.toUpperCase()}` : ''}
+              {' · ' + [...new Set(results.results.map(row => row.format.toUpperCase()))].join(', ')}
             </p>
 
             <div className="metrics">

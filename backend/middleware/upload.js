@@ -31,6 +31,9 @@ function makeUploader({ maxFiles, maxFileBytes, maxTotalBytes, label }) {
       headerPairs: 2000,
     },
     fileFilter(req, file, cb) {
+      // Image batches report errors per file after inspecting the actual bytes.
+      // Multer still enforces the file count and size before that inspection.
+      if (label === 'image') return cb(null, true);
       const declared = (file.mimetype || '').toLowerCase();
       const ext = (file.originalname || '').split('.').pop().toLowerCase();
       const allowed = LABELS[label];

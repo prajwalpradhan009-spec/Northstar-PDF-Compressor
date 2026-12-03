@@ -348,7 +348,8 @@ async function run() {
     assert.ok(session, 'session cookie expected');
     assert.match(session, /HttpOnly/i, 'cookie must be HttpOnly');
     assert.match(session, /SameSite=Lax/i, 'cookie must be SameSite=Lax');
-    assert.ok(!/secure/i.test(session), 'dev cookie should not be Secure');
+    assert.equal(/;\s*Secure(?:;|$)/i.test(session), require('../config/env').isProduction,
+      'the session cookie uses Secure in production');
 
     const blockedPdf = new FormData();
     blockedPdf.append('files', new Blob([await makePdf(1, 'Unverified')], { type: 'application/pdf' }), 'unverified.pdf');

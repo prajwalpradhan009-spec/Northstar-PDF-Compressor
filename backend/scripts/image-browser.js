@@ -26,6 +26,30 @@ const dist = path.resolve(__dirname, '../../frontend/dist');
 app.use(express.static(dist));
 app.get('*', (req, res) => res.sendFile(path.join(dist, 'index.html')));
 
+// Executed in the browser so the requests use the session created through the UI.
+async function checkStagedConversion() {
+  const headers = { 'X-CSRF-Token': document.cookie.match(/northstar_csrf=([^;]+)/)[1] };
+  const jsonHeaders = { ...headers, 'Content-Type': 'application/json' };
+  const data = new FormData();
+  const original = await (await fetch('/alpine-field.webp')).blob();
+  data.append('files', new Blob([original], { type: 'application/octet-stream' }), 'mountain.bin');
+  data.append('files', new Blob(['unreadable'], { type: 'text/plain' }), 'notes.txt');
+  const upload = await fetch('/api/image/upload', { method: 'POST', headers, body: data });
+  const { files, errors } = await upload.json();
+  const convert = await fetch('/api/image/convert', { method: 'POST', headers: jsonHeaders,
+    body: JSON.stringify({ fileIds: [files[0].fileId], format: 'avif', responseMode: 'download' }) });
+  const { results: [result] } = await convert.json();
+  const download = await fetch(result.downloadUrl);
+  const output = await download.blob();
+  const bitmap = await createImageBitmap(output);
+  const matches = bitmap.width === result.width && bitmap.height === result.height && output.size === result.compressedSize;
+  bitmap.close();
+  const cleanup = await fetch('/api/image/cleanup', { method: 'DELETE', headers: jsonHeaders,
+    body: JSON.stringify({ keys: [result.downloadFilename] }) });
+  return [upload.status, files[0].format, errors[0].originalName, convert.status, output.type, matches,
+    (await cleanup.json()).cleaned, (await fetch(result.downloadUrl)).status];
+}
+
 async function main() {
   const email = 'tester@northstar.test';
   const password = randomUUID();
@@ -55,6 +79,11 @@ async function main() {
     await cdp.send('Page.navigate', { url: origin + '/image-compressor' });
     await cdp.waitFor("document.querySelector('.ic-page')", 'image tool');
     const evaluate = exp => cdp.eval(exp);
+    for (const scheme of ['dark', 'light']) {
+      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      const darkPanel = "getComputedStyle(document.querySelector('.ic-settings-panel')).backgroundColor === 'rgb(25, 28, 32)'";
+      await cdp.waitFor(scheme === 'dark' ? darkPanel : '!(' + darkPanel + ')', scheme + ' workspace palette');
+    }
     const click = async selector => { await evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()'); };
     const clickText = async label => {
       const value = JSON.stringify(label);
@@ -106,6 +135,10 @@ async function main() {
     await clickText('Retry failed images');
     await cdp.waitFor("document.querySelector('.ic-inline-error') && document.querySelector('.result-hero')", 'retry failed file');
     await click('[aria-label="Remove peak.webp"]');
+    assert.ok(await evaluate("document.querySelector('[aria-label=\"Download alpine.webp\"]') !== null"),
+      'removing the failed image keeps the successful download');
+    assert.deepEqual(await evaluate('(' + checkStagedConversion.toString() + ')()'),
+      [201, 'webp', 'notes.txt', 200, 'image/avif', true, 1, 404]);
     await click('[aria-label="Remove all images"]');
     const oversizedStatus = await evaluate("(async () => { const body = new FormData(); body.append('files',new Blob([new Uint8Array(1100000)],{type:'image/png'}),'large.png'); return (await fetch('/api/image/upload',{method:'POST',body,headers:{'X-CSRF-Token':document.cookie.match(/northstar_csrf=([^;]+)/)[1]}})).status; })()");
     assert.equal(oversizedStatus, 413);

@@ -320,6 +320,18 @@ async function inspectImage(buffer, filename = 'image') {
   };
 }
 
+async function validateStagedImage(file) {
+  const meta = await inspectImage(file.buffer, file.originalname);
+  try {
+    // Metadata can be readable even when the pixel stream is incomplete.
+    await sharp(file.buffer, { failOn: 'warning', limitInputPixels: config.image.maxPixels })
+      .resize(1, 1, { fit: 'fill' }).raw().toBuffer();
+  } catch {
+    throw new HttpError(415, `"${sanitizeFilename(file.originalname)}" has incomplete or unreadable image data.`);
+  }
+  return meta;
+}
+
 /**
  * Quality-first encoding of a single buffer.
  */
@@ -337,14 +349,14 @@ async function compressImage(file, settings) {
   const unchanged = sourceFormat === targetFormat && meta.orientation === 1
     && settings.maxWidth === 'original' && settings.maxHeight === 'original';
   const lossless = targetFormat === 'png' || (settings.lossless && ['webp', 'avif'].includes(targetFormat));
-  const encodeCandidate = async (quality, scale = 1) => {
-    if (targetFormat === 'png' && unchanged && scale === 1) {
+  const encodeCandidate = async (quality, targetDimensions) => {
+    if (targetFormat === 'png' && unchanged && !targetDimensions) {
       const input = settings.preserveMetadata ? file.buffer : stripPngMetadata(file.buffer);
       const data = await optimizePng(input);
       return { data, info: meta };
     }
     const pipeline = sharp(file.buffer, {
-      failOn: 'error',
+      failOn: 'warning',
       limitInputPixels: config.image.maxPixels,
     }).rotate(); // Correct EXIF orientation before resizing
 
@@ -362,15 +374,10 @@ async function compressImage(file, settings) {
     if (hasCustomW) resizeOpts.width = settings.maxWidth;
     if (hasCustomH) resizeOpts.height = settings.maxHeight;
 
-    if (scale < 1) {
-      const scaledW = Math.max(1, Math.round(meta.width * scale));
-      const scaledH = Math.max(1, Math.round(meta.height * scale));
-      resizeOpts.width = resizeOpts.width ? Math.min(resizeOpts.width, scaledW) : scaledW;
-      resizeOpts.height = resizeOpts.height ? Math.min(resizeOpts.height, scaledH) : scaledH;
-    }
+    if (targetDimensions) Object.assign(resizeOpts, targetDimensions);
 
     if (Object.keys(resizeOpts).length > 0) {
-      const fitMode = (!settings.lockAspectRatio && hasCustomW && hasCustomH && scale === 1) ? 'fill' : 'inside';
+      const fitMode = (!settings.lockAspectRatio && hasCustomW && hasCustomH) ? 'fill' : 'inside';
       pipeline.resize({
         ...resizeOpts,
         fit: fitMode,
@@ -427,13 +434,17 @@ async function compressImage(file, settings) {
   };
 
   const target = settings.maxOutputBytes;
-  const floor = MODE_QUALITY_RANGE[settings.mode][0];
+  const floor = settings.mode === 'custom' ? settings.quality : MODE_QUALITY_RANGE[settings.mode][0];
   let resolved = await encodeCandidate(settings.quality);
   let qualityUsed = lossless ? null : settings.quality;
   let warning = null;
   let alreadyOptimized = false;
 
-  if (target && resolved.data.length > target && !lossless) {
+  const originalEligible = unchanged && (settings.preserveMetadata || !meta.privateMetadata)
+    && (!lossless || targetFormat === 'png')
+    && (targetFormat !== 'png' || settings.preserveMetadata || stripPngMetadata(file.buffer).equals(file.buffer));
+  const originalFits = target && !lossless && originalEligible && file.size <= target;
+  if (target && resolved.data.length > target && !lossless && !originalFits) {
     let low = floor;
     let high = settings.quality - 1;
     let bestFit;
@@ -456,22 +467,29 @@ async function compressImage(file, settings) {
       qualityUsed = bestFit.quality;
     }
   }
-  if (target && settings.allowResizeForTarget && resolved.data.length > target) {
-    for (const scale of [0.8, 0.6, 0.4, 0.25]) {
-      const trial = await encodeCandidate(floor, scale);
-      if (trial.data.length < resolved.data.length) {
-        resolved = trial;
-        qualityUsed = lossless ? null : floor;
-      }
-      if (resolved.data.length <= target) break;
-    }
-  }
-  if (unchanged && resolved.data.length >= file.size && (settings.preserveMetadata || !meta.privateMetadata)
-      && (!lossless || targetFormat === 'png') && (targetFormat !== 'png' || settings.preserveMetadata || stripPngMetadata(file.buffer).equals(file.buffer))) {
+  if (originalFits || (originalEligible && resolved.data.length >= file.size)) {
     resolved = { data: file.buffer, info: meta };
     qualityUsed = null;
     alreadyOptimized = true;
-    warning = 'The original is already as small as the optimized version. Original retained.';
+    warning = originalFits ? 'The original already meets your target. Its encoded pixels were retained.'
+      : 'The original is already as small as the optimized version. Original retained.';
+  }
+  if (target && settings.allowResizeForTarget && resolved.data.length > target) {
+    // Start from the user's chosen output geometry, even for an unlocked resize.
+    let { width, height } = resolved.info;
+    for (let attempt = 0; attempt < 6 && resolved.data.length > target; attempt++) {
+      if (width === 1 && height === 1) break;
+      const scale = Math.min(0.9, Math.sqrt(target / resolved.data.length));
+      width = Math.max(1, Math.floor(width * scale));
+      height = Math.max(1, Math.floor(height * scale));
+      const trial = await encodeCandidate(floor, { width, height });
+      if (trial.data.length < resolved.data.length) {
+        resolved = trial;
+        qualityUsed = lossless ? null : floor;
+        alreadyOptimized = false;
+        warning = null;
+      }
+    }
   }
   if (target && resolved.data.length > target) {
     warning = [warning, lossless ? 'Target exceeds the savings possible with lossless compression.'
@@ -545,6 +563,7 @@ module.exports = {
   VALID_FORMATS,
   parseSettings,
   inspectImage,
+  validateStagedImage,
   compressImage,
   computeSSIM,
   mapWithConcurrency,

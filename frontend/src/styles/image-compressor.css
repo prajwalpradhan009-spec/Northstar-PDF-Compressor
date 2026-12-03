@@ -457,3 +457,49 @@ body:has(.ic-page) { background: #fff; }
 .ic-split-scroll { max-height:min(50vh,450px); overflow:auto; }
 body:has(.ic-page) .studio-nav { background:rgb(255 255 255 / .96); backdrop-filter:blur(10px); }
 .ic-workspace .ic-mode-top strong { text-transform:uppercase; }
+
+@media (prefers-color-scheme: dark) {
+  body:has(.ic-page) {
+    background-color: #121416;
+  }
+  .ic-page {
+    color-scheme: dark;
+    --studio-paper: #191c20;
+    --studio-soft: #24282d;
+    --studio-line: #444a52;
+    --studio-tint: #422c24;
+    --studio-blue: #ff9d78;
+    --text: #f7f5f2;
+    --text-soft: #dfdcd8;
+    --text-dim: #c1bdb8;
+    --text-faint: #b3b0ab;
+    --studio-ink: var(--text);
+    --studio-muted: var(--text-dim);
+    --glass-border: var(--studio-line);
+    --blue: var(--studio-blue);
+    --cyan: var(--studio-blue);
+    --red: #ff9c95;
+    --green: #9dddb0;
+    --amber: #ffcb86;
+    color: var(--text);
+  }
+  .ic-page .ic-workspace { background: transparent; }
+  .ic-page :is(.ic-intro h1, h2, .dropzone-title, .file-name, .setting-name) { color: var(--text); }
+  .ic-page :is(.ic-eyebrow, .ic-intro > p, .ic-notes p, figcaption span, .dropzone-text, .dropzone-hint) { color: var(--text-dim); }
+  .ic-page :is(.ic-plate, .ic-film, .glass-panel, .glass-card, .glass-input, .ic-rename input, select option, .modal:fullscreen) {
+    background-color: var(--studio-paper);
+    border-color: var(--studio-line);
+    color: var(--text);
+  }
+  .ic-page :is(.file-row, .metric, .seg, .dropzone, .glass-button--ghost, .glass-button--ghost:hover:not(:disabled), .icon-btn) {
+    background-color: var(--studio-soft);
+    border-color: var(--studio-line);
+    color: var(--text);
+  }
+  .ic-page :is(.ic-hero-actions a:last-child, .ic-engines, .ic-notes) { color: var(--text); border-color: var(--studio-line); }
+  .ic-page :is(.ic-mode-badge, .dropzone-icon, .dropzone:is(:hover, .dropzone--dragging), .ic-mode-card.active) {
+    background: var(--studio-tint);
+    color: var(--studio-blue);
+  }
+  .ic-page :is(.ic-mode-card.active, .glass-input:focus) { border-color: var(--studio-solid); }
+}

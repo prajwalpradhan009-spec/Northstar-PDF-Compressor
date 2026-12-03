@@ -76,7 +76,7 @@ export default function ImageResultList({
                     <button
                       type="button"
                       className="ic-preset-btn"
-                      onClick={() => onRetryWithOption({ format: 'webp' })}
+                      onClick={() => onRetryWithOption(item.id, { format: 'webp' })}
                       disabled={busy}
                     >
                       Try WebP
@@ -84,7 +84,7 @@ export default function ImageResultList({
                     <button
                       type="button"
                       className="ic-preset-btn"
-                      onClick={() => onRetryWithOption({ format: 'avif' })}
+                      onClick={() => onRetryWithOption(item.id, { format: 'avif' })}
                       disabled={busy}
                     >
                       Try AVIF
@@ -92,7 +92,7 @@ export default function ImageResultList({
                     <button
                       type="button"
                       className="ic-preset-btn"
-                      onClick={() => onRetryWithOption({ allowResizeForTarget: true })}
+                      onClick={() => onRetryWithOption(item.id, { allowResizeForTarget: true })}
                       disabled={busy}
                     >
                       Allow resize &amp; retry
@@ -104,7 +104,7 @@ export default function ImageResultList({
 
             {result && (
               <span className={`saved-badge${result.savedPercent <= 0 ? ' saved-badge--up' : ''}`}>
-                {result.savedPercent > 0 ? `−${result.savedPercent}%` : `+${Math.abs(result.savedPercent)}%`}
+                {result.savedPercent > 0 ? `−${result.savedPercent}%` : result.savedPercent < 0 ? `+${Math.abs(result.savedPercent)}%` : '0%'}
               </span>
             )}
 

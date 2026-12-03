@@ -1,9 +1,9 @@
-const { compressImage } = require('./imageEngine');
+const { compressImage, validateStagedImage } = require('./imageEngine');
 const { HttpError } = require('./validate');
 
-process.once('message', async ({ file, settings }) => {
+process.once('message', async ({ file, settings, operation }) => {
   try {
-    const result = await compressImage(file, settings);
+    const result = operation === 'inspect' ? await validateStagedImage(file) : await compressImage(file, settings);
     process.send({ result });
   } catch (error) {
     process.send({

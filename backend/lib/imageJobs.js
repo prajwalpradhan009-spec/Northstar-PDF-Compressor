@@ -35,7 +35,7 @@ function admit(req, res, next) {
   } else start();
 }
 
-function encode(file, settings, signal) {
+function runWorker(task, signal) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     const child = fork(path.join(__dirname, 'imageWorker.js'), [], {
@@ -58,7 +58,10 @@ function encode(file, settings, signal) {
     child.once('error', () => finish(new HttpError(503, 'Image worker unavailable.')));
     child.once('exit', () => finish(new HttpError(503, 'Image processing was interrupted.')));
     child.once('message', ({ result, error, status }) => finish(error && new HttpError(status, error), result));
-    child.send({ file, settings });
+    child.send(task);
   });
 }
-module.exports = { admit, encode };
+
+const encode = (file, settings, signal) => runWorker({ file, settings, operation: 'encode' }, signal);
+const inspect = (file, signal) => runWorker({ file, operation: 'inspect' }, signal);
+module.exports = { admit, encode, inspect };
