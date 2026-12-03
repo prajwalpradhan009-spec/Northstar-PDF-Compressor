@@ -223,8 +223,8 @@ export default function PdfMerger() {
   const pagesKnown = files.some((item) => item.pageCount !== null);
 
   return (
-    <div className="page page--top studio-workspace">
-      <Reveal className="page-head">
+    <div className="page page--top studio-workspace pdf-workspace">
+      <Reveal className="page-head" data-surface="yellow">
         <p className="studio-kicker"><span className="kicker-rule" /> PDF TOOLS</p>
         <h1 className="page-title">Merge PDFs.</h1>
         <p className="page-sub">Add your documents, arrange them in order, and download one PDF.</p>

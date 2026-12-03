@@ -188,14 +188,14 @@ export default function Account() {
 
   if (authLoading || !user) {
     return (
-      <div className="page page--top center" style={{ paddingTop: '22vh' }}>
+      <div data-surface="silver" className="account-workspace page page--top center" style={{ paddingTop: '22vh' }}>
         <Loader text="Loading your account…" size="lg" />
       </div>
     );
   }
 
   return (
-    <div className="page page--top page--narrow">
+    <div data-surface="silver" className="account-workspace page page--top page--narrow">
       <Reveal className="page-head">
         <p className="eyebrow">Account</p>
         <h1 className="page-title">Your profile &amp; sessions</h1>

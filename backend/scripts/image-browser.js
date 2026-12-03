@@ -81,8 +81,8 @@ async function main() {
     const evaluate = exp => cdp.eval(exp);
     for (const scheme of ['dark', 'light']) {
       await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
-      const darkPanel = "getComputedStyle(document.querySelector('.ic-settings-panel')).backgroundColor === 'rgb(25, 28, 32)'";
-      await cdp.waitFor(scheme === 'dark' ? darkPanel : '!(' + darkPanel + ')', scheme + ' workspace palette');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.ic-settings-panel')).backgroundColor"),
+        'rgb(240, 240, 240)', scheme + ' preference keeps the silver workspace panel');
     }
     const click = async selector => { await evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()'); };
     const clickText = async label => {

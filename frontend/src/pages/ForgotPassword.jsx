@@ -4,7 +4,7 @@ import {
   AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck,
 } from '../components/icons';
 import { Loader } from '../components/Loader';
-import Reveal from '../components/Reveal';
+import AuthLayout from '../components/AuthLayout';
 import { auth } from '../lib/api';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -156,12 +156,9 @@ export default function ForgotPassword() {
   }[step];
 
   return (
-    <div className="sky-auth-scene">
-      <Reveal delay={60}>
+    <AuthLayout surface="peach" lines={['RESET YOUR', 'PASSWORD.']}>
         <div className="sky-auth-card sky-auth-card--wide">
-          <div className="sky-auth-logo">
-            <img src="/logo-128.png" alt="NorthStar" width={64} height={64} />
-          </div>
+
 
           <div className="auth-steps-pill" aria-hidden="true">
             <span className={`step-dot ${step === 'email' ? 'active' : 'done'}`}>1. Email</span>
@@ -371,7 +368,6 @@ export default function ForgotPassword() {
             <span>Protected by rate limiting &amp; single-use OTP codes.</span>
           </div>
         </div>
-      </Reveal>
-    </div>
+    </AuthLayout>
   );
 }

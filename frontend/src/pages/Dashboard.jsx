@@ -85,7 +85,7 @@ export default function Dashboard() {
 
   if (authLoading) {
     return (
-      <div className="page page--top center" style={{ paddingTop: '22vh' }}>
+      <div data-surface="silver" className="account-workspace page page--top center" style={{ paddingTop: '22vh' }}>
         <Loader text="Checking your session…" size="lg" />
       </div>
     );
@@ -93,7 +93,7 @@ export default function Dashboard() {
 
   if (!isAuthenticated) {
     return (
-      <div className="page page--top page--narrow">
+      <div data-surface="silver" className="account-workspace page page--top page--narrow">
         <Reveal className="page-head">
           <p className="eyebrow">Dashboard</p>
           <h1 className="page-title">Your workspace, once you sign in</h1>
@@ -113,7 +113,7 @@ export default function Dashboard() {
   const recent = data?.recent ?? [];
 
   return (
-    <div className="page page--top">
+    <div data-surface="silver" className="account-workspace page page--top">
       <Reveal className="dash-head">
         <div>
           <p className="eyebrow">Dashboard</p>

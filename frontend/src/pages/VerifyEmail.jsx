@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import Reveal from '../components/Reveal';
+import AuthLayout from '../components/AuthLayout';
 import { Loader } from '../components/Loader';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -90,12 +90,9 @@ export default function VerifyEmail() {
   };
 
   return (
-    <div className="sky-auth-scene">
-      <Reveal delay={60}>
+    <AuthLayout surface="lime" lines={['VERIFY YOUR', 'EMAIL.']}>
         <div className="sky-auth-card sky-auth-card--wide">
-          <div className="sky-auth-logo">
-            <img src="/logo-128.png" alt="NorthStar" width={64} height={64} />
-          </div>
+
 
           <div className="sky-auth-head">
             <h1 className="sky-auth-title">Email verification</h1>
@@ -186,7 +183,6 @@ export default function VerifyEmail() {
             <span>Verification links are single-use and expire after 24 hours.</span>
           </div>
         </div>
-      </Reveal>
-    </div>
+    </AuthLayout>
   );
 }

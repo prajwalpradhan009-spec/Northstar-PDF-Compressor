@@ -1,16 +1,14 @@
+import Reveal from './Reveal';
 import { Link } from 'react-router-dom';
 
 export default function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="footer">
-      <div className="footer-marquee" aria-hidden="true">
-        <div className="footer-marquee-track">
-          <span>COMPRESS <i>✳</i> CONVERT <i>✳</i> RESIZE <i>✳</i> MERGE <i>✳</i> MAKE IT SIMPLE <i>✳</i></span>
-          <span>COMPRESS <i>✳</i> CONVERT <i>✳</i> RESIZE <i>✳</i> MERGE <i>✳</i> MAKE IT SIMPLE <i>✳</i></span>
-        </div>
-      </div>
+    <footer className="footer" data-surface="black">
+      <Reveal variant="wordmark-mask" className="footer-wordmark" aria-hidden="true">
+        <svg viewBox="0 0 1000 170" focusable="false"><text x="0" y="153" textLength="1000" lengthAdjust="spacingAndGlyphs">NORTHSTAR</text></svg>
+      </Reveal>
       <div className="footer-inner">
         <div className="footer-brand">
           <img className="footer-logo" src="/logo-128.png" alt="" width="56" height="56" />

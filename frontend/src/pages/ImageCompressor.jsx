@@ -431,11 +431,11 @@ export default function ImageCompressor({ resize = false }) {
 
   return (
     <div className="page page--top studio-workspace ic-page">
-      <header className="ic-hero">
+      <header className="ic-hero" data-surface={resize ? 'lime' : 'ice'}>
         <div className="ic-intro">
           <p className="ic-eyebrow"><span />NorthStar / Image {resize ? 'resizer' : 'compressor'}</p>
-          <h1><span><b>SMALLER FILES.</b></span><span><b>MORE CLARITY.</b></span></h1>
-          <p>Professional image compression engineered for clarity, speed and maximum efficiency.</p>
+          <h1><span><b>{resize ? 'ANY SIZE.' : 'LESS SIZE.'}</b></span><span><b>{resize ? 'EVERY PIXEL.' : 'MORE CLARITY.'}</b></span></h1>
+          <p>{resize ? 'Choose pixel dimensions, preserve proportions and compare your output before downloading.' : 'Choose a target size, compare fine detail and download the result in your preferred format.'}</p>
           <div className="ic-hero-actions"><a href="#image-workspace">Open workspace <Upload size={17}/></a><a href="#image-engine">Explore the engine ↓</a></div>
         </div>
         <figure className="ic-plate" onPointerMove={event => {
@@ -450,7 +450,7 @@ export default function ImageCompressor({ resize = false }) {
       <div className="ic-engines"><span>Processing engines</span><b>Sharp</b><b>MozJPEG</b><b>Oxipng</b></div>
       <section id="image-workspace" className="ic-workspace glass-panel">
         <p className="ic-eyebrow"><span />Workspace</p>
-        <h2>Optimize your images<span>.</span></h2>
+        <h2>{resize ? 'Resize your images' : 'Optimize your images'}<span>.</span></h2>
         <Dropzone
           onFiles={addImages}
           accept=".jpg,.jpeg,.png,.webp,.avif,image/jpeg,image/png,image/webp,image/avif"

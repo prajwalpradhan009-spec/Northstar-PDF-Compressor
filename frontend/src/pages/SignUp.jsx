@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import Reveal from '../components/Reveal';
+import AuthLayout from '../components/AuthLayout';
 import { Loader } from '../components/Loader';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -82,12 +82,9 @@ export default function SignUp() {
   };
 
   return (
-    <div className="sky-auth-scene">
-      <Reveal delay={60}>
+    <AuthLayout surface="lavender" lines={['YOUR NEXT', 'CHAPTER.']}>
         <div className="sky-auth-card sky-auth-card--wide">
-          <div className="sky-auth-logo">
-            <img src="/logo-128.png" alt="NorthStar" width={64} height={64} />
-          </div>
+
 
           <div className="sky-auth-tabs" role="tablist" aria-label="Authentication mode">
             <Link to="/signin" state={location.state} className="sky-auth-tab" role="tab" aria-selected="false">
@@ -275,7 +272,6 @@ export default function SignUp() {
             <span>Passwords are hashed with bcrypt. We never store plain text.</span>
           </div>
         </div>
-      </Reveal>
-    </div>
+    </AuthLayout>
   );
 }

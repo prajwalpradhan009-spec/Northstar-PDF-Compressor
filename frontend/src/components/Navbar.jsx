@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -25,6 +25,30 @@ export default function Navbar() {
 
   const userDropdownRef = useRef(null);
   const navRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = Math.ceil(nav.getBoundingClientRect().bottom) + 1;
+      const area = document.elementFromPoint(2, y)?.closest('[data-surface]');
+      const atEnd = window.scrollY > 0 && Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 2;
+      nav.dataset.tone = atEnd ? 'black' : area?.dataset.surface || 'white';
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    const observer = new ResizeObserver(schedule);
+    observer.observe(document.getElementById('main'));
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [location.pathname, location.hash]);
 
   // Close menus on route change
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import Reveal from '../components/Reveal';
+import AuthLayout from '../components/AuthLayout';
 import { Loader } from '../components/Loader';
 import { AuthFields, useAuthForm } from './useAuthForm';
 import { AlertCircle, CheckCircle2, Lock, ShieldCheck } from '../components/icons';
@@ -18,12 +18,9 @@ export default function SignIn() {
   const requiredFor = location.state?.requiredFor;
 
   return (
-    <div className="sky-auth-scene">
-      <Reveal delay={60}>
+    <AuthLayout surface="ice" lines={['WELCOME', 'BACK.']}>
         <div className="sky-auth-card">
-          <div className="sky-auth-logo">
-            <img src="/logo-128.png" alt="NorthStar" width={64} height={64} />
-          </div>
+
 
           <div className="sky-auth-tabs" role="tablist" aria-label="Authentication mode">
             <span className="sky-auth-tab sky-auth-tab--active" role="tab" aria-selected="true">Sign In</span>
@@ -111,7 +108,6 @@ export default function SignIn() {
             <span>Sessions use secure HttpOnly cookies. Passwords hashed with bcrypt.</span>
           </div>
         </div>
-      </Reveal>
-    </div>
+    </AuthLayout>
   );
 }
