@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import FileAssembly, { NorthStarMark } from '../components/FileAssembly';
 import Reveal from '../components/Reveal';
-import { Archive, ArrowDown, ArrowRight, Download, FileText, Layers, Lock, Minus, Plus, Scan, ShieldCheck, Sliders } from '../components/icons';
+import { Archive, ArrowDown, ArrowRight, FileText, Layers, Lock, Minus, Plus, Scan, ShieldCheck, Sliders } from '../components/icons';
 
 const faqs = [
   ['Which tools can I use?', 'Merge and reorder PDFs, compress and resize images, or convert between JPEG, PNG, WebP and AVIF.'],
@@ -18,14 +18,20 @@ function Headline({ lines, hero = false }) {
   return <Tag className="display-type">{lines.map((line, i) => <span className="line-mask" key={line}><span>{line}{hero && i === 1 && <b>.</b>}</span></span>)}</Tag>;
 }
 
+function Chapter({ id, className, children, 'data-surface': surface }) {
+  return <section id={id} className="home-chapter" data-surface={surface}>
+    <div className="chapter-stage"><div className={className}>{children}</div></div>
+  </section>;
+}
+
 function Action({ to, children, secondary = false }) {
-  return <Link className={'ed-action' + (secondary ? ' secondary' : '')} to={to}>{children}<ArrowRight size={18}/></Link>;
+  return <Link className={'ed-action' + (secondary ? ' secondary' : '')} to={to}><span className="action-face">{children}<ArrowRight size={18}/></span></Link>;
 }
 
 function ImageStudy() {
   const [split, setSplit] = useState(52);
   return <figure className="image-study">
-    <div className="study-picture" style={{'--split': split + '%'}}>
+    <div className="study-picture" style={{'--split': split + '%'}} onPointerDown={e => e.currentTarget.dataset.manual = 'true'} onFocus={e => e.currentTarget.dataset.manual = 'true'}>
       <img src="/alpine-comparison.webp" width="780" height="520" loading="lazy" alt="Compressed alpine landscape"/>
       <img className="study-original" src="/alpine-field.webp" width="780" height="520" loading="lazy" alt="Original alpine landscape"/>
       <span className="study-divider" aria-hidden="true"><b>↔</b></span>
@@ -39,7 +45,7 @@ function ResizeStudy() {
   const [width, setWidth] = useState(624);
   return <figure className="resize-study">
     <div className="resize-board"><div className="resize-frame" style={{width: (width / 780 * 88) + '%'}}>
-      <img loading="lazy" width="780" height="520" src="/alpine-field.webp" alt="Alpine landscape resize preview"/>
+      <div className="resize-crop"><img loading="lazy" width="780" height="520" src="/alpine-field.webp" alt="Alpine landscape resize preview"/></div>
       <i/><i/><i/><i/>
     </div></div>
     <figcaption><label htmlFor="resize-study">Preview width</label><output htmlFor="resize-study">{width} × {Math.round(width*2/3)} px</output></figcaption>
@@ -49,7 +55,9 @@ function ResizeStudy() {
 
 function DocumentStack() {
   return <div className="document-stack" aria-label="Three documents arranged in merge order">
-    {['01','02','03'].map((n,i)=><div key={n} className={'stack-sheet sheet-'+i}><div><FileText size={24}/><span>PDF / {n}</span></div><b>{n}</b><hr/><hr/></div>)}
+    {['01','02','03'].map((n,i)=><div key={n} className="sheet-plane">
+      <div className={'stack-sheet sheet-'+i}><div><FileText size={24}/><span>PDF / {n}</span></div><b>{n}</b><hr/><hr/></div>
+    </div>)}
   </div>;
 }
 
@@ -61,7 +69,7 @@ export default function Home() {
     document.title = 'NorthStar — Your files. Made simple.';
     let disposed = false;
     let stop;
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData) {
+    if (!navigator.connection?.saveData) {
       import('../lib/homeMotion').then(({ animateHome }) => {
         if (!disposed) stop = animateHome(root.current);
       }).catch(() => {});
@@ -70,7 +78,7 @@ export default function Home() {
   }, []);
 
   return <div className="editorial-home" ref={root}>
-    <section className="ed-hero" data-surface="white">
+    <Chapter className="ed-hero" data-surface="white">
       <div className="hero-spread">
         <div className="hero-words">
           <p className="ed-label"><NorthStarMark/> File processing studio</p>
@@ -80,42 +88,42 @@ export default function Home() {
         </div>
         <div className="assembly-figure"><FileAssembly/></div>
       </div>
-      <div className="hero-baseline"><a href="#pdf-tools"><ArrowDown size={15}/> Scroll to explore</a><span>PDF <i/> JPG <i/> PNG <i/> WEBP <i/> AVIF</span></div>
-    </section>
+      <div className="hero-baseline"><Link to="/#pdf-tools"><ArrowDown size={15}/> Scroll to explore</Link><span>PDF <i/> JPG <i/> PNG <i/> WEBP <i/> AVIF</span></div>
+    </Chapter>
 
-    <section id="pdf-tools" className="ed-section ed-pdf" data-surface="lavender">
+    <Chapter id="pdf-tools" className="ed-section ed-pdf" data-surface="lavender">
       <div className="ed-copy"><p className="ed-label"><Layers/> Document workspace</p><Headline lines={['POWERFUL.','PDF TOOLS.']}/><p className="ed-lead">Bring a collection of documents into one PDF, in the order you choose.</p></div>
-      <Link className="pdf-tool-card" to="/pdf-merge"><div className="card-top"><Layers size={36}/><span className="ed-label">PDF → PDF</span></div><div><h3>Merge PDFs</h3><p>Inspect page counts, arrange your files and download a single document.</p></div><span className="card-open">Open merger <ArrowRight/></span></Link>
-    </section>
+      <Link className="pdf-tool-card" to="/pdf-merge"><span aria-hidden="true" className="card-spotlight"/><div className="card-top"><div className="pdf-folios" aria-hidden="true"><i/><i/><i><FileText/></i></div><span className="ed-label">PDF → PDF</span></div><div><h3>Merge PDFs</h3><p>Inspect page counts, arrange your files and download a single document.</p></div><span className="card-open">Open merger <ArrowRight/></span></Link>
+    </Chapter>
 
-    <section id="image-tools" className="ed-section" data-surface="ice">
+    <Chapter id="image-tools" className="ed-section" data-surface="ice">
       <div className="ed-copy"><p className="ed-label"><Sliders/> Image compressor</p><Headline lines={['LESS SIZE.','MORE CLARITY.']}/><p className="ed-lead">Slide across a real WebP encode. Choose your own quality, compare the detail and see the exact bytes saved.</p><div className="ed-actions"><Action to="/image-compress">Compress images</Action><Link className="ed-text-link" to="/image-compress?format=webp">Convert a format</Link></div></div>
       <ImageStudy/>
-    </section>
+    </Chapter>
 
-    <section id="image-resizer" className="ed-section" data-surface="lime">
+    <Chapter id="image-resizer" className="ed-section" data-surface="lime">
       <div className="ed-copy"><p className="ed-label"><Scan/> Image resizer</p><Headline lines={['ANY SIZE.','EVERY PIXEL.']}/><p className="ed-lead">Set pixel dimensions or choose a file-size target. Keep the original proportions with aspect-ratio locking.</p>
       <div className="ed-actions"><label className="target-field">Size target<select value={target} onChange={e=>setTarget(e.target.value)}>{['20kb','50kb','100kb','200kb','500kb','1mb','2mb','5mb'].map(t=><option key={t} value={t}>{t.replace(/(kb|mb)/,' $1').toUpperCase()}</option>)}</select></label><Action to={'/image-resize?target='+target}>Resize an image</Action></div></div><ResizeStudy/>
-    </section>
+    </Chapter>
 
-    <section id="pdf-merger" className="ed-section merger-showcase" data-surface="yellow">
+    <Chapter id="pdf-merger" className="ed-section merger-showcase" data-surface="yellow">
       <div className="ed-copy"><p className="ed-label"><FileText/> PDF merger</p><Headline lines={['MANY FILES.','ONE DOCUMENT.']}/><p className="ed-lead">Stack reports, forms and supporting pages into a single file. Each document keeps its place.</p><Action to="/pdf-merge">Arrange documents</Action></div><DocumentStack/>
-    </section>
+    </Chapter>
 
-    <section id="about" className="ed-section feature-showcase" data-surface="peach">
+    <Chapter id="about" className="ed-section feature-showcase" data-surface="peach">
       <div><p className="ed-label"><NorthStarMark/> Workspace features</p><Headline lines={['LESS FRICTION.','MORE FOCUS.']}/></div>
-      <div className="feature-list">{[[Sliders,'Fine-grained controls','Choose quality, format, dimensions and target size.'],[Scan,'Side-by-side inspection','Zoom into your original and the actual encoded output.'],[Archive,'One download or a batch','Name your files and save them individually or together in a ZIP.']].map(([Icon,title,detail],i)=><article key={title}><span className="ed-label">0{i+1}</span><Icon/><div><h3>{title}</h3><p>{detail}</p></div></article>)}</div>
-    </section>
+      <div className="feature-list">{[[Sliders,'Fine-grained controls','Choose quality, format, dimensions and target size.'],[Scan,'Side-by-side inspection','Zoom into your original and the actual encoded output.'],[Archive,'One download or a batch','Name your files and save them individually or together in a ZIP.']].map(([Icon,title,detail],i)=><article key={title}><span aria-hidden="true" className="card-spotlight"/><span className="ed-label">0{i+1}</span><Icon/><div><h3>{title}</h3><p>{detail}</p></div></article>)}</div>
+    </Chapter>
 
-    <section id="security" className="ed-section" data-surface="white">
+    <Chapter id="security" className="ed-section" data-surface="white">
       <div><p className="ed-label"><ShieldCheck/> Technology & privacy</p><Headline lines={['INSIDE THE','ENGINE.']}/><p className="ed-lead">Temporary outputs belong to your verified account. Download them while your session and files are available.</p><Link className="ed-text-link" to="/privacy">Read the privacy details</Link></div>
       <div className="engine-list">{[[Scan,'Sharp','Image transforms and format conversion'],[Sliders,'MozJPEG','JPEG encoding and detail control'],[Lock,'Oxipng','Lossless PNG optimization']].map(([Icon,name,detail])=><div key={name}><Icon/><h3>{name}</h3><p>{detail}</p></div>)}</div>
-    </section>
+    </Chapter>
 
-    <section id="faq" className="ed-section faq-showcase" data-surface="silver"><div><p className="ed-label">Help & support</p><Headline lines={['GOOD','QUESTIONS.']}/></div><div>{faqs.map(([q,a],i)=>{
+    <Chapter id="faq" className="ed-section faq-showcase" data-surface="silver"><div><p className="ed-label">Help & support</p><Headline lines={['GOOD','QUESTIONS.']}/></div><div>{faqs.map(([q,a],i)=>{
       const open=openFaq===i;
-      return <Reveal as="div" variant="fade-in" key={q} className={'faq-item'+(open?' open':'')}><h3><button className="faq-q" aria-expanded={open} aria-controls={'answer-'+i} onClick={()=>setOpenFaq(open?-1:i)}>{q}{open?<Minus/>:<Plus/>}</button></h3><div className="faq-a" id={'answer-'+i} aria-hidden={!open} inert={!open}><div><p>{a}</p></div></div></Reveal>;
-    })}</div></section>
-    <section className="ed-section ed-cta" data-surface="orange"><div><Headline lines={["LET'S MAKE",'IT HAPPEN.']}/><div className="ed-actions"><Action to="/#pdf-tools">Explore tools</Action><Link className="ed-text-link" to="/signup">Create an account</Link></div></div><ArrowRight className="cta-arrow" aria-hidden="true"/></section>
+      return <Reveal as="div" variant="" key={q} className={'faq-item'+(open?' open':'')}><h3><button className="faq-q" aria-expanded={open} aria-controls={'answer-'+i} onClick={()=>setOpenFaq(open?-1:i)}>{q}{open?<Minus/>:<Plus/>}</button></h3><div className="faq-a" id={'answer-'+i} aria-hidden={!open} inert={!open}><div><p>{a}</p></div></div></Reveal>;
+    })}</div></Chapter>
+    <Chapter className="ed-section ed-cta" data-surface="orange"><div><Headline lines={["LET'S MAKE",'IT HAPPEN.']}/><div className="ed-actions"><Action to="/#pdf-tools">Explore tools</Action><Link className="ed-text-link" to="/signup">Create an account</Link></div></div><ArrowRight className="cta-arrow" aria-hidden="true"/></Chapter>
   </div>;
 }

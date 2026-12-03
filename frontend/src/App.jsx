@@ -19,7 +19,7 @@ import InfoPage from './pages/InfoPage';
 
 /** Scroll to the top on navigation, but honour an in-page #hash link. */
 function ScrollManager() {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, key } = useLocation();
 
   useEffect(() => {
     if (hash) {
@@ -29,8 +29,8 @@ function ScrollManager() {
         return;
       }
     }
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }, [pathname, hash]);
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [pathname, hash, key]);
 
   return null;
 }
