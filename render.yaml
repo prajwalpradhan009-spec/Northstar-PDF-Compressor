@@ -24,6 +24,7 @@ services:
     # "vite: not found" and the deploy never produces dist/.
     buildCommand: >-
       npm ci --include=optional --prefix backend
+      && npm run test:email --prefix backend
       && npm run test:image --prefix backend
       && npm ci --include=dev --prefix frontend
       && npm run build --prefix frontend
@@ -55,23 +56,22 @@ services:
         sync: false
 
       - key: EMAIL_PROVIDER
-        value: resend
+        value: brevo
 
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
         sync: false
 
       - key: EMAIL_FROM
         sync: false
 
+      - key: EMAIL_FROM_NAME
+        value: NorthStar
+
       - key: OTP_EXPIRES_MINUTES
         value: "10"
 
-      # Exact public URL of THIS service (https://northstar.onrender.com).
-      # The API serves the frontend, so this is both the site and the API
-      # origin. Required by env validation; same-origin requests are also
-      # allowed automatically as a safety net.
-      - key: FRONTEND_URL
-        sync: false
+      # Email links default to Render's RENDER_EXTERNAL_URL. Set FRONTEND_URL
+      # in the dashboard if you serve NorthStar on a custom HTTPS domain.
 
       # Optional extra CORS origins, comma-separated. Same-origin never needs
       # to be listed.

@@ -20,6 +20,7 @@ const stamp = Date.now();
 const EMAIL = `smoke-${stamp}@northstar.test`;
 const PASSWORD = 'SmokeTest!2345';
 const RESET_PASSWORD = 'ResetPassword!2345';
+const LINK_RESET_PASSWORD = 'LinkResetPassword!2345';
 
 let passed = 0;
 const jar = new Map();
@@ -64,7 +65,7 @@ async function call(path, { method = 'GET', body, headers = {}, expect } = {}) {
     assert.equal(
       response.status,
       expect,
-      `${method} ${path} → expected ${expect}, got ${response.status} ${await response.clone().text().catch(() => '')}`,
+      `${method} ${path} → expected ${expect}, got ${response.status}`,
     );
   }
   return { response, setCookies };
@@ -205,6 +206,25 @@ async function seedResetCode(code, { expiresAt = new Date(Date.now() + 10 * 60 *
   assert.equal(result.matchedCount, 1, 'smoke account must exist before seeding reset code');
 }
 
+async function seedResetToken(rawToken, { expiresAt = new Date(Date.now() + 10 * 60 * 1000) } = {}) {
+  const mg = await getMongoose();
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const result = await mg.connection.db.collection('users').updateOne(
+    { email: EMAIL },
+    {
+      $set: {
+        passwordResetCodeHash: null,
+        passwordResetExpiresAt: null,
+        passwordResetAttempts: 0,
+        passwordResetVerified: true,
+        passwordResetTokenHash: tokenHash,
+        passwordResetTokenExpiresAt: expiresAt,
+      },
+    },
+  );
+  assert.equal(result.matchedCount, 1, 'smoke account must exist before seeding reset link');
+}
+
 async function assertStoredPasswordIsHashed() {
   const mg = await getMongoose();
   const user = await mg.connection.db.collection('users').findOne(
@@ -221,6 +241,7 @@ async function assertStoredPasswordIsHashed() {
  * ------------------------------------------------------------------ */
 
 async function run() {
+  let signupResponse;
   console.log(`\nNorthStar smoke test → ${BASE}\n`);
 
   /* -- health ------------------------------------------------------ */
@@ -257,14 +278,28 @@ async function run() {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Smoke Tester', email: EMAIL, password: PASSWORD, confirmPassword: PASSWORD }),
-      expect: 201,
+      expect: 202,
     });
-    assert.equal(body.user.email, EMAIL);
-    assert.equal(body.user.password, undefined, 'password must never be returned');
-    assert.equal(body.user.passwordHash, undefined, 'hash must never be returned');
+    assert.equal(body.requiresEmailVerification, true);
+    assert.equal(body.user, undefined);
+    signupResponse = body;
     const session = setCookies.find((c) => c.startsWith('northstar_session='));
     assert.equal(session, undefined, 'signup must NOT set a session cookie');
-    step('signup', `${body.user.name} <${body.user.email}>, no cookie issued`);
+    step('signup', 'request acknowledged, no session issued');
+
+    const resend = await json('/api/auth/resend-verification', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL }),
+      expect: require('../config/env').email.configured ? 200 : 503,
+    });
+    if (require('../config/env').email.configured) {
+      assert.match(resend.body.message, /if an unverified account exists/i);
+      step('verification resend cooldown', 'immediate resend uses a generic account-safe response');
+    } else {
+      assert.match(resend.body.error, /email delivery is not configured/i);
+      step('verification resend configuration', 'missing provider reported without claiming delivery');
+    }
   }
 
   /* -- duplicate email --------------------------------------------- */
@@ -273,10 +308,10 @@ async function run() {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'Smoke Tester', email: EMAIL, password: PASSWORD, confirmPassword: PASSWORD }),
-      expect: 409,
+      expect: 202,
     });
-    assert.ok(body.details.email, 'email field error expected');
-    step('duplicate email', '409 with field message');
+    assert.deepEqual(body, signupResponse);
+    step('duplicate email', 'same status and response as a new registration');
   }
 
   /* -- password reset email configuration ------------------------- */
@@ -351,6 +386,13 @@ async function run() {
     assert.equal(/;\s*Secure(?:;|$)/i.test(session), require('../config/env').isProduction,
       'the session cookie uses Secure in production');
 
+    await json('/api/auth/signin', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, password: 'incorrect' }), expect: 401,
+    });
+    await json('/api/auth/me', { expect: 200 });
+    step('failed sign-in preserves active session', 'current session can still refresh verification');
+
     const blockedPdf = new FormData();
     blockedPdf.append('files', new Blob([await makePdf(1, 'Unverified')], { type: 'application/pdf' }), 'unverified.pdf');
     const blockedRes = await json('/api/pdf/merge', { method: 'POST', body: blockedPdf, expect: 403 });
@@ -395,10 +437,15 @@ async function run() {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ email: EMAIL }),
-      expect: 200,
+      expect: require('../config/env').email.configured ? 200 : 503,
     });
-    assert.match(resend.body.message, /if an account with that email exists/i);
-    step('resend cooldown', 'recent request receives the same generic response without a resend');
+    if (require('../config/env').email.configured) {
+      assert.match(resend.body.message, /if an account with that email exists/i);
+      step('resend cooldown', 'recent request receives the same generic response without a resend');
+    } else {
+      assert.match(resend.body.error, /email is not configured/i);
+      step('password reset resend configuration', 'missing provider reported without claiming delivery');
+    }
 
     const expired = await json('/api/auth/verify-otp', {
       method: 'POST',
@@ -484,6 +531,55 @@ async function run() {
     assert.ok(signin.setCookies.some((cookie) => cookie.startsWith('northstar_session=')));
     await assertStoredPasswordIsHashed();
     step('password reset', 'OTP and reset token are single-use, sessions are revoked, new password signs in');
+  }
+
+  /* -- single-use password reset email link ----------------------- */
+  {
+    const resetToken = crypto.randomBytes(32).toString('base64url');
+    const expiredToken = crypto.randomBytes(32).toString('base64url');
+    await seedResetToken(expiredToken, { expiresAt: new Date(Date.now() - 1000) });
+    await json('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        resetToken: expiredToken,
+        newPassword: LINK_RESET_PASSWORD,
+        confirmPassword: LINK_RESET_PASSWORD,
+      }),
+      expect: 400,
+    });
+    await seedResetToken(resetToken);
+    await json('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        resetToken,
+        newPassword: LINK_RESET_PASSWORD,
+        confirmPassword: LINK_RESET_PASSWORD,
+      }),
+      expect: 200,
+    });
+    await json('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: EMAIL,
+        resetToken,
+        newPassword: RESET_PASSWORD,
+        confirmPassword: RESET_PASSWORD,
+      }),
+      expect: 400,
+    });
+    await json('/api/auth/signin', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: EMAIL, password: LINK_RESET_PASSWORD }),
+      expect: 200,
+    });
+    await assertStoredPasswordIsHashed();
+    step('single-use reset link', 'link resets password, rejects replay, and permits sign-in');
   }
 
   /* -- me ---------------------------------------------------------- */
@@ -827,7 +923,7 @@ async function run() {
     await json('/api/auth/signin', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, password: RESET_PASSWORD }),
+      body: JSON.stringify({ email: EMAIL, password: LINK_RESET_PASSWORD }),
       expect: 200,
     });
     await json('/api/auth/me', { expect: 200 });
@@ -850,7 +946,7 @@ async function run() {
     await json('/api/auth/signin', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email: EMAIL, password: RESET_PASSWORD }),
+      body: JSON.stringify({ email: EMAIL, password: LINK_RESET_PASSWORD }),
       expect: 200,
     });
     await json('/api/auth/account', {
@@ -862,7 +958,7 @@ async function run() {
     await json('/api/auth/account', {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ currentPassword: RESET_PASSWORD }),
+      body: JSON.stringify({ currentPassword: LINK_RESET_PASSWORD }),
       expect: 200,
     });
     assert.equal(jar.has('northstar_session'), false, 'account deletion must clear session cookie');
@@ -884,5 +980,5 @@ async function run() {
 run().catch((error) => {
   console.error(`\n  FAILED: ${error.message}\n`);
   if (process.env.SMOKE_VERBOSE) console.error(error);
-  process.exit(1);
+  cleanup().finally(() => process.exit(1));
 });

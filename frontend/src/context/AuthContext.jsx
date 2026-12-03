@@ -35,6 +35,21 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const refreshUserStrict = useCallback(async () => {
+    try {
+      const data = await authApi.me();
+      signedIn.current = Boolean(data.user);
+      setUser(data.user || null);
+      return data.user || null;
+    } catch (error) {
+      if (error.status === 401) {
+        signedIn.current = false;
+        setUser(null);
+      }
+      throw error;
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -64,8 +79,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signin = useCallback(async (credentials) => {
-    signedIn.current = true;
     const data = await authApi.signin(credentials);
+    signedIn.current = true;
     setUser(data.user);
     setLoading(false);
     return data;
@@ -84,12 +99,9 @@ export function AuthProvider({ children }) {
   const resendVerification = useCallback(async (payload) => authApi.resendVerification(payload), []);
 
   const logout = useCallback(async () => {
+    await authApi.logout();
     signedIn.current = false;
-    try {
-      await authApi.logout();
-    } finally {
-      setUser(null);
-    }
+    setUser(null);
   }, []);
 
   const updateProfile = useCallback(async (payload) => {
@@ -116,6 +128,7 @@ export function AuthProvider({ children }) {
       verifyEmail,
       resendVerification,
       refreshUser,
+      refreshUserStrict,
       logout,
       updateProfile,
       deleteAccount,
@@ -129,6 +142,7 @@ export function AuthProvider({ children }) {
       verifyEmail,
       resendVerification,
       refreshUser,
+      refreshUserStrict,
       logout,
       updateProfile,
       deleteAccount,

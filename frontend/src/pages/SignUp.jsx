@@ -29,8 +29,26 @@ export default function SignUp() {
   const location = useLocation();
   const form = useAuthForm('signup');
   const { resendVerification } = useAuth();
-  const { success, error } = useToast();
+  const { error } = useToast();
   const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
+  const [resendUntil, setResendUntil] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!form.signupNotice?.email) return;
+    const until = Date.now() + 60 * 1000;
+    setResendUntil(until);
+    setCooldownSeconds(60);
+  }, [form.signupNotice?.email]);
+
+  useEffect(() => {
+    if (!resendUntil) return undefined;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds(Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000)));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [resendUntil]);
 
   useEffect(() => {
     document.title = 'Sign Up — NorthStar';
@@ -47,11 +65,15 @@ export default function SignUp() {
   const reqMatch = confirmPassword.length > 0 && password === confirmPassword;
 
   const handleResend = async () => {
-    if (resending || !form.signupNotice?.email) return;
+    if (resending || cooldownSeconds > 0 || !form.signupNotice?.email) return;
     setResending(true);
+    setResendMessage('');
     try {
       const data = await resendVerification({ email: form.signupNotice.email });
-      success(data?.message || 'Verification email sent.');
+      setResendMessage(data?.message || 'If an unverified account exists, a verification email may be sent.');
+      const until = Date.now() + 60 * 1000;
+      setResendUntil(until);
+      setCooldownSeconds(60);
     } catch (err) {
       error(err?.message || 'Could not send verification email.');
     } finally {
@@ -82,17 +104,23 @@ export default function SignUp() {
             </h1>
             <p className="sky-auth-sub">
               {form.signupNotice
-                ? `We registered ${form.signupNotice.email}. Verify your email before processing files.`
+                ? `Sign in with ${form.signupNotice.email} after verifying your address.`
                 : 'Free, secure, and takes fifteen seconds.'}
             </p>
           </div>
 
           {form.signupNotice ? (
             <div className="sky-auth-form">
-              <div className="sky-alert sky-alert--success" role="status">
-                <CheckCircle2 size={16} />
+              <div className="sky-alert" role="status">
+                <ShieldCheck size={16} />
                 <span>{form.signupNotice.message}</span>
               </div>
+              {resendMessage && (
+                <div className="sky-alert sky-alert--success" role="status">
+                  <CheckCircle2 size={16} />
+                  <span>{resendMessage}</span>
+                </div>
+              )}
               <Link
                 to="/signin"
                 state={{ ...location.state, registeredEmail: form.signupNotice.email }}
@@ -105,9 +133,11 @@ export default function SignUp() {
                 type="button"
                 className="glass-button glass-button--ghost mt-12"
                 onClick={handleResend}
-                disabled={resending}
+                disabled={resending || cooldownSeconds > 0}
               >
-                {resending ? <Loader text="Resending…" /> : 'Resend verification email'}
+                {resending
+                  ? <Loader text="Resending…" />
+                  : cooldownSeconds > 0 ? `Resend verification email in ${cooldownSeconds}s` : 'Resend verification email'}
               </button>
             </div>
           ) : (

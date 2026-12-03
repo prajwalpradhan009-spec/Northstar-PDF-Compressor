@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { auth } from '../lib/api';
 import GlassModal from './GlassModal';
 import { Loader } from './Loader';
 import { useAuth } from '../context/AuthContext';
@@ -10,6 +11,7 @@ import {
 } from './icons';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const RESEND_COOLDOWN_SECONDS = 60;
 
 /**
  * Same-page sign-in / sign-up / email-verification gate.
@@ -19,7 +21,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
  * email verification, `saveReturnPath` ensures they return to this tool.
  */
 export default function AuthGateModal({ open, onClose, toolName, onAuthorized }) {
-  const { user, isAuthenticated, isVerified, signin, signup, resendVerification, refreshUser } = useAuth();
+  const {
+    user, isAuthenticated, isVerified, signin, signup, resendVerification, refreshUserStrict,
+  } = useAuth();
   const { success, error } = useToast();
   const location = useLocation();
 
@@ -35,9 +39,15 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
   const [resending, setResending] = useState(false);
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
+  const [resendUntil, setResendUntil] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const completedVerification = useRef(false);
+
+  const currentPath = `${location.pathname}${location.search}`;
 
   useEffect(() => {
     if (!open) return;
+    saveReturnPath(currentPath);
     setFormError('');
     setNotice('');
     if (isAuthenticated && !isVerified) {
@@ -46,9 +56,33 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
     } else if (!isAuthenticated) {
       setTab((curr) => (curr === 'verify' ? 'signin' : curr));
     }
-  }, [open, isAuthenticated, isVerified, user?.email]);
+  }, [open, isAuthenticated, isVerified, user?.email, currentPath]);
 
-  const currentPath = `${location.pathname}${location.search}`;
+  useEffect(() => {
+    if (!resendUntil) return undefined;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds(Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000)));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [resendUntil]);
+
+  useEffect(() => {
+    if (!open) {
+      completedVerification.current = false;
+      return;
+    }
+    if (isAuthenticated && isVerified && !completedVerification.current) {
+      completedVerification.current = true;
+      onClose?.();
+      onAuthorized?.();
+    }
+  }, [open, isAuthenticated, isVerified, onClose, onAuthorized]);
+
+  const startResendCooldown = () => {
+    const until = Date.now() + RESEND_COOLDOWN_SECONDS * 1000;
+    setResendUntil(until);
+    setCooldownSeconds(RESEND_COOLDOWN_SECONDS);
+  };
 
   const handleLeaveForRoute = () => {
     saveReturnPath(currentPath);
@@ -91,8 +125,7 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
         const data = await signin({ email: trimmedEmail, password, rememberMe });
         if (data?.user?.emailVerified) {
           success('Signed in. Continuing with your files…');
-          onClose?.();
-          onAuthorized?.();
+          // The effect resumes the tool once its render sees the verified session.
         } else {
           setTab('verify');
           setNotice('Signed in. Please verify your email address before processing files.');
@@ -107,8 +140,8 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
           acceptedTerms,
         });
         setTab('verify');
-        setNotice(data?.message || 'Account created. Check your email for a verification link.');
-        success('Account created! Verify your email to continue.');
+        setNotice(data.message);
+        startResendCooldown();
       }
     } catch (err) {
       setFormError(err?.message || 'Authentication failed. Please try again.');
@@ -118,7 +151,7 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
   };
 
   const handleResend = async () => {
-    if (resending) return;
+    if (resending || cooldownSeconds > 0) return;
     const targetEmail = (user?.email || email).trim().toLowerCase();
     if (!targetEmail) {
       setFormError('Enter your email address to resend the verification link.');
@@ -126,12 +159,16 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
     }
     setResending(true);
     setFormError('');
+    setNotice('');
     try {
       saveReturnPath(currentPath);
-      const data = await resendVerification({ email: targetEmail });
-      setNotice(data?.message || 'Verification email sent if the account is unverified.');
-      success('Check your inbox for the verification link.');
+      const data = isAuthenticated
+        ? await auth.resendOwnVerification()
+        : await resendVerification({ email: targetEmail });
+      setNotice(data?.message || 'If an unverified account exists, a verification email may be sent.');
+      startResendCooldown();
     } catch (err) {
+      if (err?.status === 429 || err?.status === 503) startResendCooldown();
       setFormError(err?.message || 'Could not resend verification email.');
       error(err?.message || 'Could not resend verification email.');
     } finally {
@@ -143,14 +180,14 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
     setBusy(true);
     setFormError('');
     try {
-      const updated = await refreshUser();
+      const updated = await refreshUserStrict();
       if (updated?.emailVerified) {
         success('Email verified! Continuing…');
-        onClose?.();
-        onAuthorized?.();
       } else {
         setFormError('Your email is not verified yet. Open the link in your inbox, then try again.');
       }
+    } catch (err) {
+      setFormError(err?.message || 'Could not refresh your verification status. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -215,7 +252,7 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
             <div className="note mb-14">
               <ShieldCheck style={{ width: 16, height: 16, flexShrink: 0 }} />
               <span>
-                We sent a single-use verification link to <strong>{user?.email || email || 'your email'}</strong>.
+                Verification is required for <strong>{user?.email || email || 'your email'}</strong>. Use the latest link in your inbox.
                 Open that link, then click below (or sign in after verifying).
               </span>
             </div>
@@ -238,9 +275,11 @@ export default function AuthGateModal({ open, onClose, toolName, onAuthorized })
                 type="button"
                 className="glass-button glass-button--ghost"
                 onClick={handleResend}
-                disabled={resending}
+                disabled={resending || cooldownSeconds > 0}
               >
-                {resending ? <Loader text="Sending…" /> : 'Resend email'}
+                {resending
+                  ? <Loader text="Sending…" />
+                  : cooldownSeconds > 0 ? `Resend email in ${cooldownSeconds}s` : 'Resend email'}
               </button>
             </div>
           </div>

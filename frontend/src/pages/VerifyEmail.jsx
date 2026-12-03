@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import Reveal from '../components/Reveal';
 import { Loader } from '../components/Loader';
 import { useAuth } from '../context/AuthContext';
@@ -8,7 +8,10 @@ import { peekReturnPath } from '../lib/pendingSettings';
 import { AlertCircle, CheckCircle2, Mail, ShieldCheck } from '../components/icons';
 
 export default function VerifyEmail() {
-  const [params] = useSearchParams();
+  const [query] = useSearchParams();
+  const { hash } = useLocation();
+  const params = hash ? new URLSearchParams(hash.slice(1)) : query;
+  const verificationRequest = useRef(null);
   const { verifyEmail, resendVerification, isAuthenticated, user } = useAuth();
   const { success, error } = useToast();
 
@@ -20,6 +23,8 @@ export default function VerifyEmail() {
   const [email, setEmail] = useState(initialEmail);
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState('');
+  const [resendUntil, setResendUntil] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
   const returnPath = peekReturnPath();
 
@@ -28,11 +33,22 @@ export default function VerifyEmail() {
   }, []);
 
   useEffect(() => {
+    if (!resendUntil) return undefined;
+    const timer = window.setInterval(() => {
+      setCooldownSeconds(Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000)));
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [resendUntil]);
+
+  useEffect(() => {
     if (!token) return undefined;
     let cancelled = false;
 
     setStatus('verifying');
-    verifyEmail({ token })
+    if (verificationRequest.current?.token !== token) {
+      verificationRequest.current = { token, promise: verifyEmail({ token }) };
+    }
+    verificationRequest.current.promise
       .then((data) => {
         if (cancelled) return;
         setStatus('verified');
@@ -51,7 +67,7 @@ export default function VerifyEmail() {
 
   const handleResend = async (event) => {
     event.preventDefault();
-    if (resending) return;
+    if (resending || cooldownSeconds > 0) return;
     const normalized = email.trim().toLowerCase();
     if (!normalized) {
       error('Enter your email address first.');
@@ -61,9 +77,11 @@ export default function VerifyEmail() {
     setResendMessage('');
     try {
       const data = await resendVerification({ email: normalized });
-      const msg = data?.message || 'If an unverified account exists for that email, a verification link has been sent.';
+      const msg = data?.message || 'If an unverified account exists, a verification email may be sent.';
       setResendMessage(msg);
-      success('Verification email request sent.');
+      const until = Date.now() + 60 * 1000;
+      setResendUntil(until);
+      setCooldownSeconds(60);
     } catch (err) {
       error(err?.message || 'Could not send verification email.');
     } finally {
@@ -144,13 +162,15 @@ export default function VerifyEmail() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    disabled={resending}
+                    disabled={resending || cooldownSeconds > 0}
                     required
                   />
                 </div>
               </div>
-              <button type="submit" className="sky-auth-submit" disabled={resending}>
-                {resending ? <Loader text="Sending link…" /> : 'Resend Verification Link →'}
+              <button type="submit" className="sky-auth-submit" disabled={resending || cooldownSeconds > 0}>
+                {resending
+                  ? <Loader text="Sending link…" />
+                  : cooldownSeconds > 0 ? `Resend link in ${cooldownSeconds}s` : 'Resend Verification Link →'}
               </button>
               <p className="sky-auth-foot">
                 Already verified?{' '}

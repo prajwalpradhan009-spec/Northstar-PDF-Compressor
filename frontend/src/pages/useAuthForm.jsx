@@ -203,10 +203,8 @@ export function useAuthForm(mode) {
         });
         setSignupNotice({
           email: fields.email.trim(),
-          emailSent: Boolean(data?.emailSent),
-          message: data?.message || 'Account created. Verify your email to continue.',
+          message: data.message,
         });
-        success(data?.message || 'Account created successfully.');
       } else {
         const data = await signin({
           email: fields.email.trim(),

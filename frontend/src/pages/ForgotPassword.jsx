@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail, ShieldCheck,
 } from '../components/icons';
@@ -13,10 +13,14 @@ const RESEND_COOLDOWN_SECONDS = 60;
 export default function ForgotPassword() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [step, setStep] = useState('email');
-  const [email, setEmail] = useState(location.state?.email || '');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkParams = location.hash ? new URLSearchParams(location.hash.slice(1)) : searchParams;
+  const linkToken = linkParams.get('token') || '';
+  const linkEmail = linkParams.get('email') || '';
+  const [step, setStep] = useState(linkToken ? 'password' : 'email');
+  const [email, setEmail] = useState(linkEmail || location.state?.email || '');
   const [otp, setOtp] = useState('');
-  const [resetToken, setResetToken] = useState('');
+  const [resetToken, setResetToken] = useState(linkToken);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,6 +35,19 @@ export default function ForgotPassword() {
   useEffect(() => {
     document.title = 'Reset Password — NorthStar';
   }, []);
+
+  useEffect(() => {
+    if (!linkToken) return;
+    setEmail(linkEmail);
+    setResetToken(linkToken);
+    setOtp('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setFormError('');
+    setMessage('');
+    setStep('password');
+    setSearchParams({}, { replace: true });
+  }, [linkToken, linkEmail, setSearchParams]);
 
   useEffect(() => {
     if (!resendUntil) return undefined;
@@ -133,8 +150,8 @@ export default function ForgotPassword() {
 
   const subtitle = {
     email: 'We’ll email you a single-use verification code to reset your password.',
-    otp: `Enter the 6-digit code sent to ${email}.`,
-    password: 'Your email is verified. Create a strong new password.',
+    otp: `If you receive a code, enter the 6 digits for ${email}.`,
+    password: 'Choose a new password to complete your reset.',
     success: 'Your password has been changed and previous sessions were signed out.',
   }[step];
 

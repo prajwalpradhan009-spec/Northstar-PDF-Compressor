@@ -1,0 +1,87 @@
+NorthStar Brevo integration audit
+3 December 2026
+
+Release decision
+Local production build and authentication checks passed. Live email remains unverified. No real email was submitted during this audit. The code changes are in the local working tree.
+
+Deployment and configuration
+PASS      Both lockfiles installed cleanly in a temporary checkout on Windows. The blueprint's email and image tests, Vite production build and backend start command ran with Node 22.23.5. The production health endpoint returned HTTP 200 with MongoDB connected.
+PASS      The backend reads EMAIL_PROVIDER, BREVO_API_KEY, EMAIL_FROM, EMAIL_FROM_NAME and FRONTEND_URL. Its configuration checks require Brevo, a key, a syntactically valid sender and a public HTTPS origin in production. The default sender name is NorthStar. The code has no Gmail SMTP transport.
+PASS      Production origin tests covered HTTPS, local addresses, HTTP, multiple URLs, credentials in URLs, a path, a trailing slash and Render's RENDER_EXTERNAL_URL fallback. The ignored local backend/.env now uses one development origin.
+PASS      A read-only ping authenticated to Atlas using the existing local backend connection settings. All test accounts and credential changes used local databases.
+PASS      The address found in the project settings, https://northstar-pdf-compressor.onrender.com, served “NorthStar — PDF & Image Tools”. Its /api/health returned HTTP 200, production and connected.
+NOT TESTED  Ownership of that Render service, the configured production FRONTEND_URL, the live Render environment, deployment logs and release of this revision. There was no authenticated Render connection. The public health response describes the running release.
+
+Brevo
+PASS      An unauthenticated HTTPS request to Brevo's account endpoint reached Brevo and received HTTP 401. The transport uses HTTPS for Render Free compatibility.
+PASS      Two offline transport tests checked the POST to https://api.brevo.com/v3/smtp/email, api-key and JSON headers, sender and recipient, verification and reset templates, response parsing, credential redaction, rejection and a stalled response body. NorthStar checks for HTTP 201 and a nonempty Brevo message ID before recording acceptance. The timeout covers the response body as well as the initial request.
+NOT TESTED  Authentication with the production Brevo key and matching EMAIL_FROM against an active, verified Brevo sender. Neither setting was available to this process.
+NOT TESTED  Real email submission. There is no live HTTP 201 or message ID for this audit.
+NOT TESTED  Confirmed delivery. There is no matching Brevo Delivered event or receipt from the test inbox.
+
+Authentication and popup
+PASS      Registration through the Sign Up page, input validation, duplicate signup with the same public response, no session issued at registration, and sign-in using the existing credentials.
+PASS      The app generated a verification link using its configured HTTPS origin. The disposable MongoDB user contained its SHA-256 digest. The browser consumed the link through the verification endpoint. Expired and replayed tokens were rejected.
+PASS      The signed-in popup refreshed /api/auth/me from MongoDB. The server enforced resend cooldown. Chrome observed the countdown, loading indicator and failure feedback. A rejected resend preserved the previous link. After verification, the popup closed and the selected resize completed with the original file. The verification tab also offered the return link to the resizer.
+PASS      Forgot Password, the generated reset link in the already-open tab, the generated six-digit code, single use, expired credentials, incorrect-code limits, invalidation of previous sessions and sign-in with the changed passwords. Public reset and resend responses gave conditional instructions.
+PASS      The smoke suite verified password hashing, HttpOnly and Secure production session cookies, SameSite policy, authenticated routes, logout, logout-all and session revocation. A failed sign-in leaves an existing session usable.
+PASS      Code review confirmed cryptographically random tokens and codes, hashed verification and reset tokens, keyed code hashes, database expiry predicates, conditional single-use updates, per-account throttles and per-IP authentication limiters.
+The end-to-end browser audit inspected app-generated email content in memory with outbound email disconnected. It navigated the generated paths on loopback. A controlled provider rejection exercised the popup error path. No verification flag was manually switched in this browser workflow. The separate smoke suite also used seeded test tokens to cover expiry and replay.
+
+Tools and existing interface
+PASS      Sharp image compression and resizing, MozJPEG, Oxipng lossless PNG, WebP, AVIF, PDF inspection and merging, individual downloads, JSZip bulk download, cleanup and file ownership.
+PASS      Anonymous and unverified processing restrictions, verified access, navbar sign-in and logout, restored sessions, mobile image workspace, scroll reveals and all six FAQ interactions.
+NOT TESTED  Standalone PDF compression. The project implements PDF merging and inspection and has no standalone PDF compressor route.
+The final clean build passed 43 API smoke checks, 18 image-engine tests and two email transport tests. Chrome also passed the existing account gate, FAQ and image workflow suites.
+
+Credentials
+PASS      No known local credential values or Brevo-key signatures were found in the working source, compiled frontend or current GitHub main history. GitHub main matched the audited remote-tracking revision. The scan covered 345 distinct Git blobs across 118 reachable commits, including local history. The backend environment files are ignored.
+FAIL      One older local Git object for backend/.env.example contained a legacy Gmail app password matching a local setting. The object was outside current GitHub main history. Past disclosure elsewhere cannot be excluded. Revoke the password in its issuing Google account. The audit did not test the credential, print it, rewrite history or revoke it.
+NOT TESTED  Historical Render logs, GitHub forks, private service settings and mailbox contents.
+
+Changes in the working tree
+The list includes the Brevo migration already in progress when the audit began. Existing edits were retained.
+  README.md
+  render.yaml
+  backend/.env.example
+  backend/config/env.js
+  backend/controllers/authController.js
+  backend/lib/devStore.js
+  backend/lib/email.js
+  backend/middleware/csrf.js
+  backend/models/User.js
+  backend/package.json
+  backend/package-lock.json
+  backend/routes/auth.js
+  backend/scripts/email.test.js
+  backend/scripts/gate-check.js
+  backend/scripts/smoke-test.js
+  backend/server.js
+  frontend/src/components/AuthGateModal.jsx
+  frontend/src/context/AuthContext.jsx
+  frontend/src/lib/api.js
+  frontend/src/lib/pendingSettings.js
+  frontend/src/pages/ForgotPassword.jsx
+  frontend/src/pages/SignIn.jsx
+  frontend/src/pages/SignUp.jsx
+  frontend/src/pages/VerifyEmail.jsx
+  frontend/src/pages/useAuthForm.jsx
+  frontend/src/styles/studio.css
+  backend/.env (ignored, development origin only)
+  Brevo audit.txt (this report)
+
+Fixes
+Account links now use a validated HTTPS origin and keep new credentials in the URL fragment so the browser does not send them to a proxy. Existing query-string links remain supported. Request logs omit query strings. Provider rejection text is never echoed into application logs. Authentication responses have a no-store cache policy.
+The backend now handles timeout and ambiguous provider responses, preserves a previous verification link after an explicit resend rejection and reports failures to the signed-in owner. Public signup, resend and recovery responses protect account existence. Registration ensures MongoDB's unique email index exists. A failed sign-in no longer revokes the current session.
+The verification page reuses a pending single-use request across React effect reruns. The popup resumes a tool after the refreshed session is rendered. Its alerts use readable text on a light background. The reset page handles an incoming link even when it is already open. The browser preserves the selected tool across verification tabs.
+The Render build runs the email transport tests and uses its supplied external URL when FRONTEND_URL is unset. Browser and smoke tests now exercise the updated registration response and session behavior.
+
+Remaining release checks
+1. Revoke the legacy Gmail app password.
+2. In Render, confirm the intended service and its public URL. Deploy this working-tree revision through the project's usual release process. Set FRONTEND_URL to the exact HTTPS origin for a custom domain, or use Render's supplied origin. Confirm the production health check is green.
+3. In Brevo, confirm the configured EMAIL_FROM is a verified sender. From the deployed app, request a single verification or password reset for a test account you control at that address. Check the corresponding message ID in Brevo transactional logs. Record API acceptance on HTTP 201 and confirmed provider delivery only on a matching Delivered event. Opening the received link checks inbox receipt and the actual deployed origin.
+
+Provider references
+Brevo transactional email API  https://developers.brevo.com/reference/send-transac-email
+Brevo delivery events          https://developers.brevo.com/docs/transactional-webhooks
+Render Free limitations        https://render.com/docs/free

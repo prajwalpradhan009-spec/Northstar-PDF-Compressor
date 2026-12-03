@@ -40,7 +40,7 @@ export default function SignIn() {
           {registeredEmail && (
             <div className="sky-alert sky-alert--success" role="status">
               <CheckCircle2 size={16} />
-              <span>Account created! You can sign in as <strong>{registeredEmail}</strong>.</span>
+              <span>Sign in as <strong>{registeredEmail}</strong>.</span>
             </div>
           )}
           {passwordReset && (

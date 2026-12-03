@@ -84,7 +84,20 @@ const port = readNumber('PORT', 5000);
 const rawMongoUri = readString('MONGODB_URI');
 const mongoUri = withDefaultMongoDatabase(rawMongoUri);
 const jwtSecret = readString('JWT_SECRET');
-const frontendUrl = readString('FRONTEND_URL').replace(/\/+$/, '');
+let frontendUrl = readString('FRONTEND_URL', readString('RENDER_EXTERNAL_URL')).replace(/\/+$/, '');
+let frontendUrlIsValid = false;
+try {
+  const parsedFrontendUrl = new URL(frontendUrl);
+  frontendUrlIsValid = ['http:', 'https:'].includes(parsedFrontendUrl.protocol)
+    && !parsedFrontendUrl.username && !parsedFrontendUrl.password
+    && parsedFrontendUrl.pathname === '/' && !parsedFrontendUrl.search && !parsedFrontendUrl.hash
+    && !frontendUrl.includes(',')
+    && (!isProduction || (parsedFrontendUrl.protocol === 'https:'
+      && !/^(localhost\.?|.*\.localhost\.?|127\..*|0\.0\.0\.0|\[::1\])$/i.test(parsedFrontendUrl.hostname)));
+  if (frontendUrlIsValid) frontendUrl = parsedFrontendUrl.origin;
+} catch {
+  frontendUrlIsValid = false;
+}
 const allowedOrigins = readList('ALLOWED_ORIGINS');
 
 /**
@@ -92,7 +105,7 @@ const allowedOrigins = readList('ALLOWED_ORIGINS');
  * enough. Requests with no Origin header (curl, health checks) pass through.
  */
 const corsOrigins = new Set(allowedOrigins);
-if (frontendUrl) corsOrigins.add(frontendUrl);
+if (frontendUrlIsValid) corsOrigins.add(frontendUrl);
 
 const pdfMaxFiles = readNumber('PDF_MAX_FILES', 20);
 const pdfMaxUploadMb = readNumber('PDF_MAX_UPLOAD_MB', 50);
@@ -103,15 +116,10 @@ const imageMaxDimension = readNumber('IMAGE_MAX_DIMENSION_PX', 8000);
 const imageMaxMegapixels = readNumber('IMAGE_MAX_MEGAPIXELS', 40);
 const imageTempTtlMinutes = Math.min(240, readNumber('IMAGE_TEMP_TTL_MINUTES', 60));
 const sessionMaxAgeDays = readNumber('SESSION_MAX_AGE_DAYS', 7);
-const emailProvider = readString('EMAIL_PROVIDER', readString('RESEND_API_KEY') ? 'resend' : 'smtp').toLowerCase();
-const resendApiKey = readString('RESEND_API_KEY');
-const resendFrom = readString('EMAIL_FROM');
-const smtpHost = readString('SMTP_HOST', 'smtp.gmail.com');
-const smtpUser = readString('EMAIL_USER') || readString('SMTP_USER');
-const smtpPass = (readString('EMAIL_APP_PASSWORD') || readString('SMTP_PASS')).replace(/\s+/g, '');
-const smtpFrom = readString('SMTP_FROM', smtpUser);
-const smtpPort = readNumber('SMTP_PORT', 587);
-const smtpSecure = readString('SMTP_SECURE').toLowerCase() === 'true';
+const emailProvider = readString('EMAIL_PROVIDER', 'brevo').toLowerCase();
+const brevoApiKey = readString('BREVO_API_KEY');
+const emailFrom = readString('EMAIL_FROM');
+const emailFromName = readString('EMAIL_FROM_NAME', 'NorthStar');
 const otpExpiresMinutes = Math.min(60, readNumber('OTP_EXPIRES_MINUTES', 10));
 
 /**
@@ -173,11 +181,7 @@ if (!mongoUri) {
   // the env var gets corrected, but keep serving — refusing to boot would take
   // the entire site offline for a configuration detail that is already handled.
   warnings.push(
-    `MONGODB_URI had no database name and was normalised to "${mongoUri.replace(
-      /\/\/[^@]*@/,
-      '//***@',
-    )}". Set MONGODB_URI to include /${DEFAULT_MONGO_DB} so the value in your `
-      + 'dashboard matches what the app uses.',
+    'MONGODB_URI omitted its database name. Using the northstar database.',
   );
 }
 
@@ -197,6 +201,22 @@ if (!corsOrigins.size) {
   problems.push(
     'Missing required environment variable: ALLOWED_ORIGINS (or FRONTEND_URL) — browser requests will be blocked by CORS.',
   );
+}
+
+if (!frontendUrlIsValid && (frontendUrl || isProduction)) {
+  problems.push('FRONTEND_URL must be a valid deployed NorthStar website URL.');
+}
+
+if (isProduction && emailProvider !== 'brevo') {
+  problems.push('EMAIL_PROVIDER must be "brevo" in production.');
+}
+
+if (isProduction && !brevoApiKey) {
+  problems.push('Missing required environment variable: BREVO_API_KEY.');
+}
+
+if (isProduction && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailFrom)) {
+  problems.push('EMAIL_FROM must be a valid sender address verified with Brevo.');
 }
 
 if (!readString('PORT') && isProduction) {
@@ -236,21 +256,14 @@ const config = Object.freeze({
   },
   email: {
     provider: emailProvider,
-    configured: emailProvider === 'resend'
-      ? Boolean(resendApiKey && resendFrom)
-      : emailProvider === 'smtp' && Boolean(smtpHost && smtpUser && smtpPass && smtpFrom),
+    configured: emailProvider === 'brevo'
+      && Boolean(brevoApiKey && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailFrom) && frontendUrlIsValid),
     otpExpiresMinutes,
-    resend: {
-      apiKey: resendApiKey,
-      from: resendFrom,
+    brevo: {
+      apiKey: brevoApiKey,
+      from: emailFrom,
+      fromName: emailFromName,
     },
-    smtp: {
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpSecure,
-      auth: { user: smtpUser, pass: smtpPass },
-    },
-    from: smtpFrom,
   },
   cors: { frontendUrl, allowedOrigins, origins: corsOrigins },
 

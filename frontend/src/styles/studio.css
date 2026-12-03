@@ -236,6 +236,16 @@ body { background: var(--studio-soft); }
 #faq.studio-faq .faq-item.open { border-color:var(--studio-line) !important; }
 .check-row { display:flex; align-items:flex-start; gap:9px; cursor:pointer; line-height:1.45; }
 .check-row input[type='checkbox'] { width:16px; height:16px; margin-top:2px; accent-color:var(--studio-solid); cursor:pointer; flex-shrink:0; }
+.auth-gate-body .form-alert, .auth-gate-body .note {
+  color: #38241a;
+  background: #fff4eb;
+  border-color: #d99a77;
+}
+.auth-gate-body .form-alert--error {
+  color: #852513;
+  background: #fff0eb;
+  border-color: #d08d7d;
+}
 .auth-gate-body .seg { display:grid; grid-template-columns:1fr 1fr; }
 @media(max-width:960px) { .auth-cinematic-grid { grid-template-columns:minmax(0,1fr); } }
 

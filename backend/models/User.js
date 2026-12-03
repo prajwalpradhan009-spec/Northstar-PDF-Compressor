@@ -104,4 +104,17 @@ userSchema.methods.toPublicJSON = function toPublicJSON() {
   };
 };
 
+// Mongoose disables automatic indexes in production. Establish uniqueness before
+// the first registration, including when deploying against an empty database.
+let emailIndex;
+userSchema.statics.ensureUniqueEmail = function ensureUniqueEmail() {
+  if (!emailIndex) {
+    emailIndex = this.collection.createIndex({ email: 1 }, { unique: true }).catch(error => {
+      emailIndex = null;
+      throw error;
+    });
+  }
+  return emailIndex;
+};
+
 module.exports = mongoose.models.User || mongoose.model('User', userSchema);

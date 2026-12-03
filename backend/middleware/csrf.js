@@ -63,9 +63,9 @@ function csrfProtection(req, res, next) {
 
   const hasSessionCookie = Boolean(req.cookies?.[config.auth.cookieName]);
   const csrfCookie = req.cookies?.[CSRF_COOKIE_NAME];
-  if (hasSessionCookie && csrfCookie) {
+  if (hasSessionCookie) {
     const headerToken = req.get('x-csrf-token') || '';
-    const a = Buffer.from(String(csrfCookie));
+    const a = Buffer.from(String(csrfCookie || ''));
     const b = Buffer.from(String(headerToken));
     if (a.length === 0 || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
       return next(new HttpError(403, 'Invalid or missing CSRF token. Refresh the page and try again.'));

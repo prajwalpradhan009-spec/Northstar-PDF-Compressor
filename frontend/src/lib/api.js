@@ -82,6 +82,7 @@ export const auth = {
   signin: (payload) => request('/api/auth/signin', { method: 'POST', body: payload }),
   verifyEmail: (payload) => request('/api/auth/verify-email', { method: 'POST', body: payload }),
   resendVerification: (payload) => request('/api/auth/resend-verification', { method: 'POST', body: payload }),
+  resendOwnVerification: () => request('/api/auth/me/resend-verification', { method: 'POST' }),
   forgotPassword: (payload) => request('/api/auth/forgot-password', { method: 'POST', body: payload }),
   verifyOtp: (payload) => request('/api/auth/verify-otp', { method: 'POST', body: payload }),
   resendOtp: (payload) => request('/api/auth/resend-otp', { method: 'POST', body: payload }),

@@ -35,8 +35,8 @@ const RESET_REQUEST_MAX_PER_WINDOW = 5;
 const RESET_TOKEN_TTL_MS = 10 * 60 * 1000;
 const VERIFY_TOKEN_TTL_HOURS = 24;
 const VERIFY_TOKEN_TTL_MS = VERIFY_TOKEN_TTL_HOURS * 60 * 60 * 1000;
-const GENERIC_RESET_MESSAGE = 'If an account with that email exists, a verification code has been sent.';
-const GENERIC_VERIFY_MESSAGE = 'If an unverified account exists for that email, a verification link has been sent.';
+const GENERIC_RESET_MESSAGE = 'If an account with that email exists, reset instructions may be sent to that address.';
+const GENERIC_VERIFY_MESSAGE = 'If an unverified account exists for that email, a verification email may be sent.';
 
 function hashResetCode(email, code) {
   return crypto.createHmac('sha256', config.auth.jwtSecret)
@@ -75,22 +75,35 @@ function clearResetAuthorization() {
   };
 }
 
-function resolveAppOrigin(req) {
-  if (config.cors.frontendUrl) return config.cors.frontendUrl;
-  const host = req.headers.host;
-  if (host) return `${req.protocol}://${host}`;
-  return 'http://localhost:5173';
-}
-
-function buildVerifyUrl(req, rawToken, email) {
-  const origin = resolveAppOrigin(req);
-  const url = new URL('/verify-email', origin);
-  url.searchParams.set('token', rawToken);
-  if (email) url.searchParams.set('email', email);
+function buildAccountLink(path, token, email) {
+  const url = new URL(path, config.cors.frontendUrl);
+  // Fragments stay in the browser, including when the site runs behind a proxy.
+  url.hash = new URLSearchParams({ token, email }).toString();
   return url.toString();
 }
 
+async function revokePresentedSession(req) {
+  const cookie = req.cookies?.[config.auth.cookieName];
+  if (!cookie) return;
+  let sessionId;
+  try {
+    sessionId = verifyToken(cookie).sid;
+  } catch {
+    return; // An expired or invalid JWT cannot authorize a request.
+  }
+  if (!sessionId) return;
+  const tokenHash = hashSessionId(sessionId);
+  if (db.isConnected()) {
+    await Session.updateOne({ tokenHash }, { $set: { revokedAt: new Date() } });
+  } else if (!config.isProduction) {
+    await devStore.revokeSessionByHash(tokenHash);
+  } else {
+    throw new HttpError(503, 'The account service is temporarily unavailable. Please try again shortly.');
+  }
+}
+
 async function createAndSetSession(req, res, user, { rememberMe = false } = {}) {
+  await revokePresentedSession(req);
   const sessionId = generateSessionId();
   const tokenHash = hashSessionId(sessionId);
   const ttlMs = rememberMe ? config.auth.maxAgeMs : 24 * 60 * 60 * 1000;
@@ -133,101 +146,42 @@ async function signup(req, res, next) {
     const verifyExpiresAt = new Date(Date.now() + VERIFY_TOKEN_TTL_MS);
     const now = new Date();
 
-    if (!db.isConnected()) {
-      if (config.isProduction) {
+    const verification = {
+      emailVerificationTokenHash: verifyTokenHash,
+      emailVerificationExpiresAt: verifyExpiresAt,
+      emailVerificationRequestedAt: now,
+      emailVerificationRequestWindowAt: now,
+      emailVerificationRequestCount: 1,
+    };
+    const acknowledge = () => res.status(202).json({
+      requiresEmailVerification: true,
+      message: config.email.configured
+        ? 'Registration request received. Check your inbox for a verification link, or sign in if you already have an account.'
+        : 'Registration request received. Verification email is currently unavailable. Please try Resend Email later.',
+    });
+
+    if (db.isConnected()) await User.ensureUniqueEmail();
+    try {
+      if (db.isConnected()) {
+        await User.create({ name: value.name, email: value.email, passwordHash: value.password,
+          termsAcceptedAt: now, ...verification });
+      } else if (!config.isProduction) {
+        const user = await devStore.createUser(value);
+        Object.assign(user, verification);
+        await user.save();
+      } else {
         throw new HttpError(503, 'The account service is temporarily unavailable. Please try again shortly.');
       }
-      const existing = await devStore.findByEmail(value.email);
-      if (existing) {
-        throw new HttpError(409, 'An account with that email already exists.', {
-          email: 'An account with that email already exists.',
-        });
-      }
-      const user = await devStore.createUser({
-        name: value.name,
-        email: value.email,
-        password: value.password,
-      });
-      user.emailVerificationTokenHash = verifyTokenHash;
-      user.emailVerificationExpiresAt = verifyExpiresAt;
-      user.emailVerificationRequestedAt = now;
-      user.emailVerificationRequestWindowAt = now;
-      user.emailVerificationRequestCount = 1;
-      await user.save();
-
-      let emailSent = false;
-      if (config.email.configured) {
-        try {
-          await sendEmailVerificationLink(value.email, buildVerifyUrl(req, rawVerifyToken, value.email), VERIFY_TOKEN_TTL_HOURS);
-          emailSent = true;
-        } catch (err) {
-          console.error(`[auth] verification email delivery failed: ${err.message}`);
-        }
-      }
-
-      return res.status(201).json({
-        message: emailSent
-          ? 'Account created. Check your email for the verification link before signing in.'
-          : 'Account created. Verify your email before processing files.',
-        requiresEmailVerification: true,
-        emailSent,
-        user: user.toPublicJSON(),
-      });
-    }
-
-    const existing = await User.findOne({ email: value.email }).lean();
-    if (existing) {
-      throw new HttpError(409, 'An account with that email already exists.', {
-        email: 'An account with that email already exists.',
-      });
-    }
-
-    let user;
-    try {
-      user = new User({
-        name: value.name,
-        email: value.email,
-        passwordHash: value.password,
-        emailVerified: false,
-        verifiedAt: null,
-        termsAcceptedAt: now,
-        emailVerificationTokenHash: verifyTokenHash,
-        emailVerificationExpiresAt: verifyExpiresAt,
-        emailVerificationRequestedAt: now,
-        emailVerificationRequestWindowAt: now,
-        emailVerificationRequestCount: 1,
-      });
-      await user.save();
     } catch (error) {
-      if (error && error.code === 11000) {
-        throw new HttpError(409, 'An account with that email already exists.', {
-          email: 'An account with that email already exists.',
-        });
-      }
-      if (error && error.errors) {
-        throw new HttpError(400, Object.values(error.errors)[0].message, error.errors);
-      }
+      if (error.code === 11000) return acknowledge();
       throw error;
     }
 
-    let emailSent = false;
     if (config.email.configured) {
-      try {
-        await sendEmailVerificationLink(value.email, buildVerifyUrl(req, rawVerifyToken, value.email), VERIFY_TOKEN_TTL_HOURS);
-        emailSent = true;
-      } catch (err) {
-        console.error(`[auth] verification email delivery failed: ${err.message}`);
-      }
+      sendEmailVerificationLink(value.email, buildAccountLink('/verify-email', rawVerifyToken, value.email), VERIFY_TOKEN_TTL_HOURS)
+        .catch(() => {}); // The transport logs the failure. Public responses never disclose account state.
     }
-
-    return res.status(201).json({
-      message: emailSent
-        ? 'Account created. Check your email for a verification link.'
-        : 'Account created. Email verification is required before processing files.',
-      requiresEmailVerification: true,
-      emailSent,
-      user: user.toPublicJSON(),
-    });
+    return acknowledge();
   } catch (error) {
     return next(error);
   }
@@ -301,6 +255,7 @@ async function verifyEmail(req, res, next) {
  * ------------------------------------------------------------------ */
 async function resendVerification(req, res, next) {
   try {
+    if (req.user?.toPublicJSON().emailVerified) return res.json({ message: 'Your email is already verified.' });
     const rawEmail = req.user?.email || req.body?.email;
     const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
     const { errors } = validateSignin({ email, password: 'unused' });
@@ -320,25 +275,55 @@ async function resendVerification(req, res, next) {
     const tokenHash = hashToken(rawToken);
     const expiresAt = new Date(now.getTime() + VERIFY_TOKEN_TTL_MS);
 
+    function throttled() {
+      if (req.user) throw new HttpError(429, 'Please wait before requesting another link. You can request up to five per hour.');
+      return res.json({ message: GENERIC_VERIFY_MESSAGE });
+    }
+
+    async function submit(restore) {
+      const request = sendEmailVerificationLink(email, buildAccountLink('/verify-email', rawToken, email), VERIFY_TOKEN_TTL_HOURS)
+        .catch(async error => {
+          // A timeout is ambiguous. Brevo may already have accepted the link.
+          if (error.status >= 400) await restore();
+          throw error;
+        });
+      if (!req.user) {
+        request.catch(() => {});
+        return res.json({ message: GENERIC_VERIFY_MESSAGE });
+      }
+      try {
+        await request;
+      } catch {
+        throw new HttpError(503, 'Email submission could not be confirmed. Try again after the cooldown.');
+      }
+      return res.json({ message: 'Brevo accepted your verification email. Check your inbox.' });
+    }
+
     if (!db.isConnected()) {
       if (config.isProduction) {
         throw new HttpError(503, 'The account service is temporarily unavailable. Please try again shortly.');
       }
       const user = await devStore.findByEmail(email);
-      if (!user || user.emailVerified) return res.json({ message: GENERIC_VERIFY_MESSAGE });
-      if (user.emailVerificationRequestedAt && user.emailVerificationRequestedAt > cooldownBefore) {
-        return res.json({ message: GENERIC_VERIFY_MESSAGE });
+      if (!user || user.emailVerified || user.verifiedAt) return res.json({ message: GENERIC_VERIFY_MESSAGE });
+      if (user.emailVerificationRequestedAt > cooldownBefore) return throttled();
+      if (!user.emailVerificationRequestWindowAt || user.emailVerificationRequestWindowAt <= windowBefore) {
+        user.emailVerificationRequestWindowAt = now;
+        user.emailVerificationRequestCount = 0;
       }
+      if (user.emailVerificationRequestCount >= RESET_REQUEST_MAX_PER_WINDOW) return throttled();
+      const previousHash = user.emailVerificationTokenHash;
+      const previousExpiry = user.emailVerificationExpiresAt;
+      user.emailVerificationRequestCount += 1;
       user.emailVerificationTokenHash = tokenHash;
       user.emailVerificationExpiresAt = expiresAt;
       user.emailVerificationRequestedAt = now;
       await user.save();
-      try {
-        await sendEmailVerificationLink(email, buildVerifyUrl(req, rawToken, email), VERIFY_TOKEN_TTL_HOURS);
-      } catch (err) {
-        console.error(`[auth] verification resend failed: ${err.message}`);
-      }
-      return res.json({ message: GENERIC_VERIFY_MESSAGE });
+      return await submit(async () => {
+        if (user.emailVerificationTokenHash !== tokenHash) return;
+        user.emailVerificationTokenHash = previousHash;
+        user.emailVerificationExpiresAt = previousExpiry;
+        await user.save();
+      });
     }
 
     const newWindow = {
@@ -352,6 +337,7 @@ async function resendVerification(req, res, next) {
       {
         email,
         emailVerified: { $ne: true },
+        verifiedAt: null,
         $and: [
           {
             $or: [
@@ -389,22 +375,17 @@ async function resendVerification(req, res, next) {
           },
         },
       ],
-      { new: true },
-    );
+      { new: false },
+    ).select('+emailVerificationTokenHash +emailVerificationExpiresAt');
 
-    if (!updated) return res.json({ message: GENERIC_VERIFY_MESSAGE });
-
-    try {
-      await sendEmailVerificationLink(email, buildVerifyUrl(req, rawToken, email), VERIFY_TOKEN_TTL_HOURS);
-    } catch (error) {
-      await User.updateOne(
-        { _id: updated._id, emailVerificationTokenHash: tokenHash },
-        { $set: { emailVerificationTokenHash: null, emailVerificationExpiresAt: null } },
-      );
-      console.error(`[auth] verification email delivery failed: ${error?.message}`);
-    }
-
-    return res.json({ message: GENERIC_VERIFY_MESSAGE });
+    if (!updated) return throttled();
+    return await submit(() => User.updateOne(
+      { _id: updated._id, emailVerificationTokenHash: tokenHash },
+      { $set: {
+        emailVerificationTokenHash: updated.emailVerificationTokenHash,
+        emailVerificationExpiresAt: updated.emailVerificationExpiresAt,
+      } },
+    ));
   } catch (error) {
     return next(error);
   }
@@ -418,21 +399,6 @@ async function signin(req, res, next) {
     const { errors, value } = validateSignin(req.body || {});
     assertNoErrors(errors);
     const rememberMe = Boolean(req.body?.rememberMe);
-
-    // If caller already had a session cookie, revoke the previous session on rotation.
-    const previousToken = req.cookies?.[config.auth.cookieName];
-    if (previousToken) {
-      try {
-        const prev = verifyToken(previousToken);
-        if (prev?.sid) {
-          const prevHash = hashSessionId(prev.sid);
-          if (db.isConnected()) await Session.updateOne({ tokenHash: prevHash }, { $set: { revokedAt: new Date() } });
-          else if (!config.isProduction) await devStore.revokeSessionByHash(prevHash);
-        }
-      } catch {
-        // Ignore expired/invalid old cookie during login rotation.
-      }
-    }
 
     if (!db.isConnected()) {
       if (config.isProduction) {
@@ -455,7 +421,7 @@ async function signin(req, res, next) {
     const ok = user
       ? await user.verifyPassword(value.password)
       : await User.prototype.verifyPassword.call(
-        { passwordHash: '$2b$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidinva' },
+        { passwordHash: '$2b$12$KJ4STlPZnwb8dSlE0dlyKubwDrOYKtUQmu1JRLuXqKZvOVRunfTdO' },
         value.password,
       );
 
@@ -501,6 +467,8 @@ async function requestPasswordReset(req, res, next) {
     const windowBefore = new Date(now.getTime() - RESET_REQUEST_WINDOW_MS);
     const code = crypto.randomInt(100000, 1000000).toString();
     const codeHash = hashResetCode(email, code);
+    const rawResetToken = crypto.randomBytes(32).toString('base64url');
+    const resetTokenHash = hashToken(rawResetToken);
     const newWindow = {
       $or: [
         { $eq: [{ $ifNull: ['$passwordResetRequestWindowAt', null] }, null] },
@@ -535,9 +503,9 @@ async function requestPasswordReset(req, res, next) {
             passwordResetCodeHash: codeHash,
             passwordResetExpiresAt: new Date(now.getTime() + config.email.otpExpiresMinutes * 60 * 1000),
             passwordResetAttempts: 0,
-            passwordResetVerified: false,
-            passwordResetTokenHash: null,
-            passwordResetTokenExpiresAt: null,
+            passwordResetVerified: true,
+            passwordResetTokenHash: resetTokenHash,
+            passwordResetTokenExpiresAt: new Date(now.getTime() + config.email.otpExpiresMinutes * 60 * 1000),
             passwordResetRequestedAt: now,
             passwordResetRequestWindowAt: {
               $cond: [newWindow, now, '$passwordResetRequestWindowAt'],
@@ -557,26 +525,15 @@ async function requestPasswordReset(req, res, next) {
 
     if (!resetUser) return genericResetResponse(res);
 
-    try {
-      await sendPasswordResetCode(email, code);
-    } catch (error) {
-      await User.updateOne(
-        { _id: resetUser._id, passwordResetCodeHash: codeHash },
-        { $set: clearResetAuthorization() },
-      );
-      const reason = [
-        error?.code,
-        error?.command,
-        error?.responseCode,
-        error?.message,
-      ].filter(Boolean).join(' | ') || 'unknown error';
-      const provider = config.email.provider === 'resend'
-        ? 'Resend API'
-        : `${config.email.smtp.host}:${config.email.smtp.port}`;
-      console.error(
-        `[auth] password reset email delivery failed via ${provider}: ${reason}`,
-      );
-    }
+    sendPasswordResetCode(email, code, buildAccountLink('/forgot-password', rawResetToken, email))
+      .catch(async error => {
+        if (error.status >= 400) {
+          await User.updateOne(
+            { _id: resetUser._id, passwordResetTokenHash: resetTokenHash },
+            { $set: clearResetAuthorization() },
+          );
+        }
+      }).catch(() => console.error('[auth] Could not clear rejected password reset request.'));
 
     return genericResetResponse(res);
   } catch (error) {
@@ -765,22 +722,7 @@ const resendOtp = (req, res, next) => requestPasswordReset(req, res, next);
  * ------------------------------------------------------------------ */
 async function logout(req, res, next) {
   try {
-    const token = req.cookies?.[config.auth.cookieName];
-    if (token) {
-      try {
-        const payload = verifyToken(token);
-        if (payload?.sid) {
-          const sessionHash = hashSessionId(payload.sid);
-          if (db.isConnected()) {
-            await Session.updateOne({ tokenHash: sessionHash }, { $set: { revokedAt: new Date() } });
-          } else if (!config.isProduction) {
-            await devStore.revokeSessionByHash(sessionHash);
-          }
-        }
-      } catch {
-        // Always clear the cookie even if the token already expired.
-      }
-    }
+    await revokePresentedSession(req);
     clearSessionCookie(res);
     return res.json({ message: 'You have been signed out.' });
   } catch (error) {
@@ -796,7 +738,6 @@ async function me(req, res, next) {
     if (!db.isConnected() && config.isProduction) {
       throw new HttpError(503, 'The account service is temporarily unavailable.');
     }
-    ensureCsrfCookie(req, res);
     return res.json({ user: req.user.toPublicJSON() });
   } catch (error) {
     return next(error);

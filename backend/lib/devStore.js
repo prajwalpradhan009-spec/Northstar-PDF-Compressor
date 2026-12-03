@@ -70,12 +70,12 @@ const devActivities = [];
 const devStore = {
   async createUser({ name, email, password }) {
     const normalizedEmail = email.toLowerCase().trim();
+    const hash = await bcrypt.hash(password, SALT_ROUNDS);
     if (devUsers.has(normalizedEmail)) {
       const err = new Error('An account with that email already exists.');
       err.code = 11000;
       throw err;
     }
-    const hash = await bcrypt.hash(password, SALT_ROUNDS);
     const user = new DevUser({
       name: name.trim(),
       email: normalizedEmail,

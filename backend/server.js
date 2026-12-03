@@ -56,7 +56,10 @@ app.use(cors((req, callback) => {
   });
 }));
 
-if (config.env !== 'test') app.use(morgan('dev'));
+if (!config.isTest) {
+  morgan.token('pathname', req => req.originalUrl.split('?')[0]);
+  app.use(morgan(':method :pathname :status :response-time ms'));
+}
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(require('cookie-parser')());
@@ -107,7 +110,10 @@ db.connect();
 
 app.use('/api', csrfProtection);
 
-app.use('/api/auth', authRouter);
+app.use('/api/auth', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+}, authRouter);
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/pdf', pdfRouter);
 app.use('/api/image', imageRouter);
@@ -223,9 +229,9 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
   if (err?.details) body.details = err.details;
 
   if (status >= 500) {
-    console.error('[server] unhandled error:', err && (err.stack || err.message));
+    console.error('[server] request failed:', req.method, status, err.name);
     // Do not echo internal messages for unexpected failures.
-    body.error = 'Something went wrong on the server. Please try again.';
+    if (!(err instanceof HttpError)) body.error = 'Something went wrong on the server. Please try again.';
     delete body.details;
   } else if (!config.isTest) {
     console.warn(`[server] ${status}: ${err?.message}`);
@@ -237,7 +243,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 const server = app.listen(config.port, () => {
   console.log(`\n  NorthStar API listening on http://localhost:${config.port} (${config.env})`);
   console.log(`  Allowed origins: ${[...config.cors.origins].join(', ') || 'none configured'}`);
-  console.log(`  MongoDB: ${config.mongo.uri ? config.mongo.uri.replace(/\/\/([^@]*)@/, '//***@') : 'not configured'}\n`);
+  console.log('  MongoDB connection configured:', Boolean(config.mongo.uri));
 });
 
 const shutdown = () => {

@@ -41,6 +41,7 @@ async function cleanup(email) {
     const db = mongoose.connection.db;
     const user = await db.collection('users').findOne({ email }, { projection: { _id: 1 } });
     if (!user) return;
+    await db.collection('sessions').deleteMany({ userId: user._id });
     await db.collection('activities').deleteMany({ user: user._id });
     await db.collection('users').deleteOne({ _id: user._id });
     console.log(`  Throwaway account ${email} removed.`);
@@ -52,7 +53,8 @@ async function cleanup(email) {
 }
 
 async function main() {
-  const profile = path.join(process.env.TEMP, 'northstar-gate-profile');
+  const fs = require('node:fs/promises');
+  const profile = await fs.mkdtemp(path.join(process.env.TEMP, 'northstar-gate-'));
   const chrome = spawn(CHROME, [
     '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
     '--no-default-browser-check', '--window-size=1280,900',
@@ -60,7 +62,7 @@ async function main() {
   ], { stdio: 'ignore' });
 
   let cdp;
-  const email = `gate_${Date.now()}@example.com`;
+  const email = `gate_${Date.now()}@northstar.test`;
   const password = 'Passw0rd!2345';
 
   try {
@@ -115,7 +117,7 @@ async function main() {
       });
       return r.status;
     })()`);
-    check('test account created', created === 201, `HTTP ${created}`);
+    check('test account created', created === 202, `HTTP ${created}`);
 
     await cdp.eval("document.querySelector('.nav-btn-signin').click()");
     await cdp.waitFor("document.getElementById('auth-password')", 'sign-in form');
@@ -141,6 +143,7 @@ async function main() {
   } finally {
     try { cdp?.ws.close(); } catch { /* ignore */ }
     chrome.kill();
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
     await cleanup(email);
   }
 }
