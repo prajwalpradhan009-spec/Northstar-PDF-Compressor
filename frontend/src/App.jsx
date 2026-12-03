@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 
 import Navbar from './components/Navbar';
@@ -6,22 +6,22 @@ import Footer from './components/Footer';
 import ToastViewport from './components/ToastViewport';
 
 import Home from './pages/Home';
-import PdfMerger from './pages/PdfMerger';
-import ImageCompressor from './pages/ImageCompressor';
-import SignIn from './pages/SignIn';
-import ForgotPassword from './pages/ForgotPassword';
-import SignUp from './pages/SignUp';
-import VerifyEmail from './pages/VerifyEmail';
-import Dashboard from './pages/Dashboard';
-import Account from './pages/Account';
-import NotFound from './pages/NotFound';
-import InfoPage from './pages/InfoPage';
+const PdfMerger = lazy(() => import('./pages/PdfMerger'));
+const ImageCompressor = lazy(() => import('./pages/ImageCompressor'));
+const SignIn = lazy(() => import('./pages/SignIn'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const SignUp = lazy(() => import('./pages/SignUp'));
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Account = lazy(() => import('./pages/Account'));
+const NotFound = lazy(() => import('./pages/NotFound'));
+const InfoPage = lazy(() => import('./pages/InfoPage'));
 
 /** Scroll to the top on navigation, but honour an in-page #hash link. */
 function ScrollManager() {
   const { pathname, hash, key } = useLocation();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hash) {
       const target = document.getElementById(hash.slice(1));
       if (target) {
@@ -36,15 +36,17 @@ function ScrollManager() {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
   return (
     <>
       <a className="skip-link" href="#main">Skip to main content</a>
 
-      <ScrollManager />
       <Navbar />
 
-      <main id="main">
-        <Routes>
+      <main id="main" data-route={pathname}>
+        <Suspense fallback={<p className="route-loading" role="status">Loading workspace?</p>}>
+          <ScrollManager />
+          <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/pdf-merger" element={<PdfMerger />} />
           <Route path="/pdf-merge" element={<PdfMerger />} />
@@ -65,6 +67,7 @@ export default function App() {
           <Route path="/help" element={<InfoPage kind="help" />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
 
       <Footer />

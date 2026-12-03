@@ -28,27 +28,51 @@ export default function Navbar() {
 
   useLayoutEffect(() => {
     const nav = navRef.current;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const y = Math.ceil(nav.getBoundingClientRect().bottom) + 1;
-      const area = document.elementFromPoint(2, y)?.closest('[data-surface]');
-      const atEnd = window.scrollY > 0 && Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 2;
-      nav.dataset.tone = atEnd ? 'black' : area?.dataset.surface || 'white';
-    };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    update();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    const observer = new ResizeObserver(schedule);
-    observer.observe(document.getElementById('main'));
+    const main = document.getElementById('main');
+    const footer = document.querySelector('.footer');
+    let band;
+    let areas = [];
+    let visible = new Set();
+    let footerEnd = false;
+    function applyTone() {
+      const area = areas.findLast(node => visible.has(node));
+      const tone = footerEnd ? 'black' : area?.dataset.surface || 'white';
+      if (nav.dataset.tone !== tone) nav.dataset.tone = tone;
+    }
+    function observeSurfaces() {
+      band?.disconnect();
+      visible = new Set();
+      areas = [...main.querySelectorAll('[data-surface]'), footer];
+      const top = nav.offsetHeight;
+      const bottom = Math.max(0, document.documentElement.clientHeight - top - 2);
+      band = new IntersectionObserver((entries, source) => {
+        if (source !== band) return;
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target);
+          else visible.delete(entry.target);
+        }
+        applyTone();
+      }, { rootMargin: `-${top}px 0px -${bottom}px 0px` });
+      areas.forEach(node => band.observe(node));
+    }
+    const end = new IntersectionObserver(([entry]) => {
+      footerEnd = entry.isIntersecting && entry.intersectionRatio >= 1 && scrollY > 0;
+      applyTone();
+    }, { threshold: 1 });
+    end.observe(footer);
+    const mounted = new MutationObserver(observeSurfaces);
+    mounted.observe(main, { childList: true });
+    const resized = new ResizeObserver(observeSurfaces);
+    resized.observe(nav);
+    window.addEventListener('resize', observeSurfaces);
     return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
+      window.removeEventListener('resize', observeSurfaces);
+      band?.disconnect();
+      end.disconnect();
+      mounted.disconnect();
+      resized.disconnect();
     };
-  }, [location.pathname, location.hash]);
+  }, [location.pathname]);
 
   // Close menus on route change
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import FileAssembly, { NorthStarMark } from '../components/FileAssembly';
-import Reveal from '../components/Reveal';
+import { observeOnce } from '../lib/visibility';
 import { Archive, ArrowDown, ArrowRight, FileText, Layers, Lock, Minus, Plus, Scan, ShieldCheck, Sliders } from '../components/icons';
 
 const faqs = [
@@ -15,11 +15,11 @@ const faqs = [
 
 function Headline({ lines, hero = false }) {
   const Tag = hero ? 'h1' : 'h2';
-  return <Tag className="display-type">{lines.map((line, i) => <span className="line-mask" key={line}><span>{line}{hero && i === 1 && <b>.</b>}</span></span>)}</Tag>;
+  return <Tag className="display-type">{lines.map((line, i) => <span className="line-mask" key={line}><span>{hero ? line.split(' ').map((word, j) => <span key={word}>{j > 0 && ' '}<span className="hero-word" style={{'--beat': i * 2 + j}}>{word}{i === 1 && j === 1 && <b>.</b>}</span></span>) : line}</span></span>)}</Tag>;
 }
 
-function Chapter({ id, className, children, 'data-surface': surface }) {
-  return <section id={id} className="home-chapter" data-surface={surface}>
+function Chapter({ id, className, children, overlap, 'data-surface': surface }) {
+  return <section id={id} className="home-chapter" data-overlap={overlap || undefined} data-surface={surface}>
     <div className="chapter-stage"><div className={className}>{children}</div></div>
   </section>;
 }
@@ -31,7 +31,7 @@ function Action({ to, children, secondary = false }) {
 function ImageStudy() {
   const [split, setSplit] = useState(52);
   return <figure className="image-study">
-    <div className="study-picture" style={{'--split': split + '%'}} onPointerDown={e => e.currentTarget.dataset.manual = 'true'} onFocus={e => e.currentTarget.dataset.manual = 'true'}>
+    <div className="study-picture" style={{'--split': split + '%'}}>
       <img src="/alpine-comparison.webp" width="780" height="520" loading="lazy" alt="Compressed alpine landscape"/>
       <img className="study-original" src="/alpine-field.webp" width="780" height="520" loading="lazy" alt="Original alpine landscape"/>
       <span className="study-divider" aria-hidden="true"><b>↔</b></span>
@@ -67,18 +67,45 @@ export default function Home() {
   const [target, setTarget] = useState('100kb');
   useEffect(() => {
     document.title = 'NorthStar — Your files. Made simple.';
-    let disposed = false;
-    let stop;
-    if (!navigator.connection?.saveData) {
-      import('../lib/homeMotion').then(({ animateHome }) => {
-        if (!disposed) stop = animateHome(root.current);
-      }).catch(() => {});
+    if (navigator.connection?.saveData) return;
+    const home = root.current;
+    const motion = matchMedia('(prefers-reduced-motion: no-preference)');
+    const desktop = matchMedia('(min-width: 901px) and (min-height: 540px) and (hover: hover) and (pointer: fine) and (any-pointer: fine)');
+    let generation = 0;
+    let stopDesktop;
+    let cancelEntrances = [];
+    function configure() {
+      const current = ++generation;
+      stopDesktop?.();
+      stopDesktop = undefined;
+      cancelEntrances.forEach(cancel => cancel());
+      cancelEntrances = [];
+      if (!motion.matches) return;
+      for (const section of home.querySelectorAll('.ed-section')) {
+        if (!section.classList.contains('entered')) {
+          cancelEntrances.push(observeOnce(section, () => section.classList.add('entered')));
+        }
+      }
+      if (desktop.matches && navigator.maxTouchPoints === 0) {
+        import('../lib/homeMotion').then(({ animateHome }) => {
+          if (generation === current) stopDesktop = animateHome(home);
+        }).catch(() => { /* Native layout remains usable if the optional chunk fails. */ });
+      }
     }
-    return () => { disposed = true; stop?.(); };
+    configure();
+    desktop.addEventListener('change', configure);
+    motion.addEventListener('change', configure);
+    return () => {
+      generation++;
+      desktop.removeEventListener('change', configure);
+      motion.removeEventListener('change', configure);
+      cancelEntrances.forEach(cancel => cancel());
+      stopDesktop?.();
+    };
   }, []);
 
   return <div className="editorial-home" ref={root}>
-    <Chapter className="ed-hero" data-surface="white">
+    <Chapter overlap className="ed-hero" data-surface="white">
       <div className="hero-spread">
         <div className="hero-words">
           <p className="ed-label"><NorthStarMark/> File processing studio</p>
@@ -91,27 +118,27 @@ export default function Home() {
       <div className="hero-baseline"><Link to="/#pdf-tools"><ArrowDown size={15}/> Scroll to explore</Link><span>PDF <i/> JPG <i/> PNG <i/> WEBP <i/> AVIF</span></div>
     </Chapter>
 
-    <Chapter id="pdf-tools" className="ed-section ed-pdf" data-surface="lavender">
+    <Chapter id="pdf-tools" className="ed-section ed-pdf" data-surface="navy">
       <div className="ed-copy"><p className="ed-label"><Layers/> Document workspace</p><Headline lines={['POWERFUL.','PDF TOOLS.']}/><p className="ed-lead">Bring a collection of documents into one PDF, in the order you choose.</p></div>
       <Link className="pdf-tool-card" to="/pdf-merge"><span aria-hidden="true" className="card-spotlight"/><div className="card-top"><div className="pdf-folios" aria-hidden="true"><i/><i/><i><FileText/></i></div><span className="ed-label">PDF → PDF</span></div><div><h3>Merge PDFs</h3><p>Inspect page counts, arrange your files and download a single document.</p></div><span className="card-open">Open merger <ArrowRight/></span></Link>
     </Chapter>
 
-    <Chapter id="image-tools" className="ed-section" data-surface="ice">
-      <div className="ed-copy"><p className="ed-label"><Sliders/> Image compressor</p><Headline lines={['LESS SIZE.','MORE CLARITY.']}/><p className="ed-lead">Slide across a real WebP encode. Choose your own quality, compare the detail and see the exact bytes saved.</p><div className="ed-actions"><Action to="/image-compress">Compress images</Action><Link className="ed-text-link" to="/image-compress?format=webp">Convert a format</Link></div></div>
+    <Chapter id="image-tools" className="ed-section" data-surface="mist">
+      <div className="ed-copy"><p className="ed-label"><Sliders/> Image compressor</p><Headline lines={['Less size.', 'More clarity.']}/><p className="ed-lead">Slide across a real WebP encode. Choose your own quality, compare the detail and see the exact bytes saved.</p><div className="ed-actions"><Action to="/image-compress">Compress images</Action><Link className="ed-text-link" to="/image-compress?format=webp">Convert a format</Link></div></div>
       <ImageStudy/>
     </Chapter>
 
-    <Chapter id="image-resizer" className="ed-section" data-surface="lime">
-      <div className="ed-copy"><p className="ed-label"><Scan/> Image resizer</p><Headline lines={['ANY SIZE.','EVERY PIXEL.']}/><p className="ed-lead">Set pixel dimensions or choose a file-size target. Keep the original proportions with aspect-ratio locking.</p>
+    <Chapter id="image-resizer" className="ed-section" data-surface="sage">
+      <div className="ed-copy"><p className="ed-label"><Scan/> Image resizer</p><Headline lines={['Any size.', 'Every pixel.']}/><p className="ed-lead">Set pixel dimensions or choose a file-size target. Keep the original proportions with aspect-ratio locking.</p>
       <div className="ed-actions"><label className="target-field">Size target<select value={target} onChange={e=>setTarget(e.target.value)}>{['20kb','50kb','100kb','200kb','500kb','1mb','2mb','5mb'].map(t=><option key={t} value={t}>{t.replace(/(kb|mb)/,' $1').toUpperCase()}</option>)}</select></label><Action to={'/image-resize?target='+target}>Resize an image</Action></div></div><ResizeStudy/>
     </Chapter>
 
-    <Chapter id="pdf-merger" className="ed-section merger-showcase" data-surface="yellow">
+    <Chapter overlap id="pdf-merger" className="ed-section merger-showcase" data-surface="yellow">
       <div className="ed-copy"><p className="ed-label"><FileText/> PDF merger</p><Headline lines={['MANY FILES.','ONE DOCUMENT.']}/><p className="ed-lead">Stack reports, forms and supporting pages into a single file. Each document keeps its place.</p><Action to="/pdf-merge">Arrange documents</Action></div><DocumentStack/>
     </Chapter>
 
-    <Chapter id="about" className="ed-section feature-showcase" data-surface="peach">
-      <div><p className="ed-label"><NorthStarMark/> Workspace features</p><Headline lines={['LESS FRICTION.','MORE FOCUS.']}/></div>
+    <Chapter id="about" className="ed-section feature-showcase" data-surface="sand">
+      <div><p className="ed-label"><NorthStarMark/> Workspace features</p><Headline lines={['Less friction.', 'More focus.']}/></div>
       <div className="feature-list">{[[Sliders,'Fine-grained controls','Choose quality, format, dimensions and target size.'],[Scan,'Side-by-side inspection','Zoom into your original and the actual encoded output.'],[Archive,'One download or a batch','Name your files and save them individually or together in a ZIP.']].map(([Icon,title,detail],i)=><article key={title}><span aria-hidden="true" className="card-spotlight"/><span className="ed-label">0{i+1}</span><Icon/><div><h3>{title}</h3><p>{detail}</p></div></article>)}</div>
     </Chapter>
 
@@ -122,7 +149,7 @@ export default function Home() {
 
     <Chapter id="faq" className="ed-section faq-showcase" data-surface="silver"><div><p className="ed-label">Help & support</p><Headline lines={['GOOD','QUESTIONS.']}/></div><div>{faqs.map(([q,a],i)=>{
       const open=openFaq===i;
-      return <Reveal as="div" variant="" key={q} className={'faq-item'+(open?' open':'')}><h3><button className="faq-q" aria-expanded={open} aria-controls={'answer-'+i} onClick={()=>setOpenFaq(open?-1:i)}>{q}{open?<Minus/>:<Plus/>}</button></h3><div className="faq-a" id={'answer-'+i} aria-hidden={!open} inert={!open}><div><p>{a}</p></div></div></Reveal>;
+      return <div key={q} className={'faq-item'+(open?' open':'')}><h3><button className="faq-q" aria-expanded={open} aria-controls={'answer-'+i} onClick={()=>setOpenFaq(open?-1:i)}>{q}{open?<Minus/>:<Plus/>}</button></h3><div className="faq-a" id={'answer-'+i} aria-hidden={!open} inert={!open}><div><p>{a}</p></div></div></div>;
     })}</div></Chapter>
     <Chapter className="ed-section ed-cta" data-surface="orange"><div><Headline lines={["LET'S MAKE",'IT HAPPEN.']}/><div className="ed-actions"><Action to="/#pdf-tools">Explore tools</Action><Link className="ed-text-link" to="/signup">Create an account</Link></div></div><ArrowRight className="cta-arrow" aria-hidden="true"/></Chapter>
   </div>;

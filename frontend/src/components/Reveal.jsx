@@ -1,3 +1,4 @@
+import { observeOnce } from '../lib/visibility';
 import { useEffect, useRef, useState } from 'react';
 
 /**
@@ -28,18 +29,7 @@ export function Reveal({ as: Tag = 'div', variant = 'slide-up', delay = 0, class
       return undefined;
     }
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setRevealed(true);
-          observer.disconnect(); // reveal once, then stop observing
-        }
-      },
-      { threshold: 0.12, rootMargin: '0px 0px -6% 0px' },
-    );
-
-    observer.observe(element);
-    return () => observer.disconnect();
+    return observeOnce(element, () => setRevealed(true));
   }, []);
 
   return (

@@ -44,6 +44,54 @@ async function checkTransitions() {
   }
 }
 
+// Trace a fixed-duration round trip on the production page. Frame intervals
+// measure animation callback cadence on this host, not physical display FPS.
+async function profileScroll(cdp) {
+  const events = [];
+  let finish;
+  const done = new Promise(resolve => { finish = resolve; });
+  const collect = event => {
+    const message = JSON.parse(event.data);
+    if (message.method === 'Tracing.dataCollected') events.push(...message.params.value);
+    if (message.method === 'Tracing.tracingComplete') finish();
+  };
+  cdp.ws.addEventListener('message', collect);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  try {
+    await cdp.send('Tracing.start', { categories: 'devtools.timeline,toplevel,benchmark', transferMode: 'ReportEvents' });
+    const cadence = await cdp.eval(`new Promise(resolve => {
+      const max = document.documentElement.scrollHeight - innerHeight;
+      const intervals = [];
+      let start, last;
+      function step(now) {
+        start ??= now;
+        if (last !== undefined) intervals.push(now - last);
+        last = now;
+        const progress = Math.min(1, (now - start) / 4800);
+        scrollTo({top: max * (1 - Math.abs(2 * progress - 1)), behavior: 'instant'});
+        if (progress < 1) return requestAnimationFrame(step);
+        intervals.sort((a, b) => a - b);
+        resolve({ frames: intervals.length, medianMs: intervals[Math.floor(intervals.length / 2)],
+          p95Ms: intervals[Math.floor(intervals.length * .95)], over33ms: intervals.filter(n => n > 33.4).length });
+      }
+      requestAnimationFrame(step);
+    })`);
+    await cdp.send('Tracing.end');
+    await done;
+    const main = events.find(e => e.name === 'thread_name' && e.args.name === 'CrRendererMain'
+      && events.some(l => l.pid === e.pid && l.tid === e.tid && l.name === 'Layout'));
+    const renderer = events.filter(e => e.pid === main?.pid && e.tid === main?.tid);
+    const layouts = renderer.filter(e => e.name === 'Layout' && e.ph === 'X');
+    console.log('4x CPU scroll trace', JSON.stringify({ ...cadence, layouts: layouts.length,
+      layoutMs: Math.round(layouts.reduce((sum, e) => sum + e.dur, 0) / 1000),
+      longTasks: renderer.filter(e => e.name === 'RunTask' && e.dur > 50000).length,
+      droppedFrameEvents: events.filter(e => e.name === 'DroppedFrame').length }));
+  } finally {
+    cdp.ws.removeEventListener('message', collect);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  }
+}
+
 async function run() {
   const origin = process.argv[2] || 'http://localhost:5000';
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'northstar-stack-'));
@@ -70,11 +118,12 @@ async function run() {
     const motion = value => cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
     const click = selector => cdp.eval('document.querySelector(' + JSON.stringify(selector) + ').click()');
     const aligned = id => cdp.waitFor('Math.abs(document.querySelector(' + JSON.stringify(id) + ').getBoundingClientRect().top - document.querySelector(".studio-nav").offsetHeight) < 2', id + ' aligned');
-    await viewport(1440, 900);
+    await viewport(1366, 768);
     await cdp.send('Page.navigate', { url: origin });
     await cdp.waitFor("document.querySelector('.is-stacking')", 'stack');
     await cdp.eval('document.fonts.ready.then(() => true)');
-    await sleep(500);
+    await sleep(700);
+    if (process.argv.includes('--profile-only')) return await profileScroll(cdp);
     await cdp.eval('(' + checkTransitions.toString() + ')()');
     const hover = async selector => {
       const point = await cdp.eval(`(() => {

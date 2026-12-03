@@ -55,26 +55,6 @@ const DEFAULT_SETTINGS = {
   filenameSuffix: '',
 };
 
-function SavingsPercent({ value }) {
-  const [display, setDisplay] = useState(value);
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setDisplay(value);
-      return;
-    }
-    const start = performance.now();
-    let frame;
-    const tick = now => {
-      const fraction = Math.min(1, (now - start) / 550);
-      setDisplay(Math.round(value * fraction));
-      if (fraction < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-  return <><span aria-hidden="true">{display}%</span><span className="sr-only">{value}%</span></>;
-}
-
 function isAcceptedImage(file) {
   const type = (file.type || '').toLowerCase();
   const ext = ((file.name || '').split('.').pop() || '').toLowerCase();
@@ -586,7 +566,7 @@ export default function ImageCompressor({ resize = false }) {
                 <span
                   className={`metric-value ${results.summary.savedPercent > 0 ? 'metric-value--good' : 'metric-value--warn'}`}
                 >
-                  <SavingsPercent value={results.summary.savedPercent} />
+                  {results.summary.savedPercent}%
                 </span>
                 <span className="metric-note">
                   {formatBytes(Math.abs(results.summary.originalSize - results.summary.compressedSize))} {results.summary.originalSize >= results.summary.compressedSize ? "saved" : "larger"}

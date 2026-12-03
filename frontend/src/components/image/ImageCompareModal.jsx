@@ -25,7 +25,8 @@ export default function ImageCompareModal({
 
   const leftPaneRef = useRef(null);
   const rightPaneRef = useRef(null);
-  const syncingScroll = useRef(false);
+  const syncFrame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(syncFrame.current), []);
 
   const compressedUrl = result && images.outputUrl(result.downloadFilename);
   const [fullscreenError, setFullscreenError] = useState('');
@@ -41,14 +42,13 @@ export default function ImageCompareModal({
   if (!result || !sourceItem) return null;
 
   const syncScroll = (sourceRef, targetRef) => {
-    if (syncingScroll.current || !sourceRef.current || !targetRef.current) return;
-    syncingScroll.current = true;
+    if (syncFrame.current || !sourceRef.current || !targetRef.current) return;
     const from = sourceRef.current;
     const to = targetRef.current;
     to.scrollLeft = from.scrollLeft / Math.max(1, from.scrollWidth - from.clientWidth) * (to.scrollWidth - to.clientWidth);
     to.scrollTop = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight) * (to.scrollHeight - to.clientHeight);
-    requestAnimationFrame(() => {
-      syncingScroll.current = false;
+    syncFrame.current = requestAnimationFrame(() => {
+      syncFrame.current = 0;
     });
   };
 
