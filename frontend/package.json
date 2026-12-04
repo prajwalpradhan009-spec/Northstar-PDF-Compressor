@@ -13,8 +13,6 @@
     "@fontsource-variable/inter-tight": "^5.3.0",
     "@fontsource-variable/space-grotesk": "^5.3.0",
     "@fontsource/anton": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "gsap": "^3.15.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-router-dom": "^7.6.2"

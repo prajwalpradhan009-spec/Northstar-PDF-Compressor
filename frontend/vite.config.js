@@ -13,8 +13,10 @@ import react from '@vitejs/plugin-react';
 const backendEnvDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'backend');
 const frontendEnvDir = path.dirname(fileURLToPath(import.meta.url));
 
-export default defineConfig(({ mode }) => {
-  const backendEnv = loadEnv(mode, backendEnvDir, 'PORT');
+export default defineConfig(({ command, mode }) => {
+  // Loading backend .env files can set Vite's NODE_ENV override. Only the
+  // development proxy needs the backend port.
+  const backendEnv = command === 'serve' ? loadEnv(mode, backendEnvDir, 'PORT') : {};
   const frontendEnv = loadEnv(mode, frontendEnvDir, 'VITE_');
   const backendPort = process.env.PORT || backendEnv.PORT || '5000';
   const proxyTarget = process.env.VITE_PROXY_TARGET

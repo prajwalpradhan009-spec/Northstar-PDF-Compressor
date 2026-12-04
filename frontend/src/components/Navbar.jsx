@@ -13,7 +13,10 @@ export default function Navbar() {
   const { success, error } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const activeSection = location.pathname === '/' ? location.hash : /^\/image-(compressor|compress|resize)$/.test(location.pathname) ? '#image-tools' : null;
+  const [homeSection, setHomeSection] = useState('');
+  const activeSection = location.pathname === '/' ? homeSection
+    : location.pathname.startsWith('/image-') ? '#image-tools'
+    : location.pathname.startsWith('/pdf-') ? '#pdf-tools' : null;
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -33,11 +36,18 @@ export default function Navbar() {
     let band;
     let areas = [];
     let visible = new Set();
-    let footerEnd = false;
+    let previousArea;
     function applyTone() {
       const area = areas.findLast(node => visible.has(node));
-      const tone = footerEnd ? 'black' : area?.dataset.surface || 'white';
+      if (area && area === previousArea) return;
+      previousArea = area;
+      const tone = area?.dataset.surface || 'white';
       if (nav.dataset.tone !== tone) nav.dataset.tone = tone;
+      if (location.pathname === '/') {
+        const links = { 'pdf-tools': '#pdf-tools', 'pdf-merger': '#pdf-tools', 'image-tools': '#image-tools',
+          'image-resizer': '#image-tools', about: '#about', security: '#about' };
+        setHomeSection(area?.matches('.home-chapter:first-child') ? '' : links[area?.id] ?? null);
+      }
     }
     function observeSurfaces() {
       band?.disconnect();
@@ -55,20 +65,20 @@ export default function Navbar() {
       }, { rootMargin: `-${top}px 0px -${bottom}px 0px` });
       areas.forEach(node => band.observe(node));
     }
-    const end = new IntersectionObserver(([entry]) => {
-      footerEnd = entry.isIntersecting && entry.intersectionRatio >= 1 && scrollY > 0;
-      applyTone();
-    }, { threshold: 1 });
-    end.observe(footer);
     const mounted = new MutationObserver(observeSurfaces);
     mounted.observe(main, { childList: true });
     const resized = new ResizeObserver(observeSurfaces);
     resized.observe(nav);
-    window.addEventListener('resize', observeSurfaces);
+    let pendingResize;
+    function onResize() {
+      cancelAnimationFrame(pendingResize);
+      pendingResize = requestAnimationFrame(observeSurfaces);
+    }
+    window.addEventListener('resize', onResize);
     return () => {
-      window.removeEventListener('resize', observeSurfaces);
+      window.removeEventListener('resize', onResize);
+      cancelAnimationFrame(pendingResize);
       band?.disconnect();
-      end.disconnect();
       mounted.disconnect();
       resized.disconnect();
     };
@@ -82,6 +92,7 @@ export default function Navbar() {
 
   // Dismiss dropdowns on outside click or Escape
   useEffect(() => {
+    if (!menuOpen && !userDropdownOpen) return;
     const onPointerDown = (event) => {
       if (userDropdownRef.current && !userDropdownRef.current.contains(event.target)) {
         setUserDropdownOpen(false);
@@ -100,7 +111,7 @@ export default function Navbar() {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, []);
+  }, [menuOpen, userDropdownOpen]);
 
   const handleLogout = async () => {
     if (loggingOut) return;

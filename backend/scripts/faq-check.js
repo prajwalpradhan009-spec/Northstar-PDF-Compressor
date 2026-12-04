@@ -158,7 +158,6 @@ async function main() {
             panelGridRows: panel ? getComputedStyle(panel).gridTemplateRows : null,
             answerText: panel ? panel.textContent.trim().slice(0, 40) : null,
             opacity: getComputedStyle(el).opacity,
-            isIn: el.classList.contains('is-in'),
           };
         }),
       };
@@ -175,7 +174,6 @@ async function main() {
       scrollH: r.scrollHeight,
       gridRows: r.panelGridRows,
       opacity: r.opacity,
-      revealed: r.isIn,
     })));
 
     // Now click a question and re-measure. Default to the one from the report.
@@ -263,7 +261,9 @@ async function main() {
         display: style.display,
         visibility: style.visibility,
         itemClass: el.className,
-        hasIsIn: el.classList.contains('is-in'),
+        answerHit: p.contains(document.elementFromPoint(
+          p.getBoundingClientRect().left + p.clientWidth / 2,
+          p.getBoundingClientRect().top + p.clientHeight / 2)),
         opacity: getComputedStyle(el).opacity,
         itemOpacity: getComputedStyle(el.querySelector('.faq-q')).opacity,
         pText: p ? p.textContent.trim().slice(0, 70) : null,
@@ -294,8 +294,8 @@ async function main() {
     if (broken.length) {
       failures.push(`questions that did not open visibly: ${broken.map((b) => '#' + b['#']).join(', ')}`);
     }
-    if (!after.hasIsIn) {
-      failures.push('reveal class `is-in` was lost after re-render (card would be invisible)');
+    if (!after.answerHit || after.visibility !== 'visible') {
+      failures.push('the expanded answer is hidden or covered after re-render');
     }
     if (Number(after.opacity) < 0.9) {
       failures.push(`revealed card opacity is ${after.opacity}, expected ~1`);

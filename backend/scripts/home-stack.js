@@ -1,4 +1,4 @@
-﻿// Run against a local NorthStar server serving the production frontend bundle.
+// Run against a local NorthStar server serving the production frontend bundle.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
@@ -25,15 +25,19 @@ async function checkTransitions() {
         await paint();
         check(surfaceAt(header + 12) === prev.dataset.surface, name + ' covers its predecessor');
         check(surfaceAt(innerHeight - 12) === name, name + ' visible below seam');
-        check(Math.abs(scale(prev) - .97) < .005, name + ' midpoint scale ' + scale(prev));
+        const expectedScale = prev.hasAttribute('data-overlap') ? .985 : 1;
+        check(Math.abs(scale(prev) - expectedScale) < .003, name + ' midpoint scale ' + scale(prev));
         if (i < panels.length - 1) check(scale(current) === 1, name + ' incoming scale');
         check(nav.dataset.tone === prev.dataset.surface, name + ' midpoint nav tone');
       }
       window.scrollTo({ top: boundaries[i] - header, behavior: 'instant' });
       await paint();
-      check(surfaceAt(header + 2) === name && surfaceAt(innerHeight - 2) === name, name + ' fills viewport');
+      check(surfaceAt(header + 2) === name, name + ' visible under header');
       check(nav.dataset.tone === name, name + ' active nav tone ' + nav.dataset.tone);
-      if (i > 0) check(Math.abs(scale(panels[i - 1]) - .94) < .001, name + ' final scale');
+      if (i > 0) {
+        const prev = panels[i - 1];
+        check(Math.abs(scale(prev) - (prev.hasAttribute('data-overlap') ? .97 : 1)) < .003, name + ' final scale');
+      }
       for (const control of current.querySelectorAll('a, button, input, select')) {
         const r = control.getBoundingClientRect();
         const y = r.top + r.height / 2;
@@ -62,6 +66,9 @@ async function profileScroll(cdp) {
     const cadence = await cdp.eval(`new Promise(resolve => {
       const max = document.documentElement.scrollHeight - innerHeight;
       const intervals = [];
+      let longTasks = 0;
+      const observer = new PerformanceObserver(list => { longTasks += list.getEntries().length; });
+      observer.observe({ type: 'longtask' });
       let start, last;
       function step(now) {
         start ??= now;
@@ -71,7 +78,9 @@ async function profileScroll(cdp) {
         scrollTo({top: max * (1 - Math.abs(2 * progress - 1)), behavior: 'instant'});
         if (progress < 1) return requestAnimationFrame(step);
         intervals.sort((a, b) => a - b);
-        resolve({ frames: intervals.length, medianMs: intervals[Math.floor(intervals.length / 2)],
+        longTasks += observer.takeRecords().length;
+        observer.disconnect();
+        resolve({ longTasks, frames: intervals.length, medianMs: intervals[Math.floor(intervals.length / 2)],
           p95Ms: intervals[Math.floor(intervals.length * .95)], over33ms: intervals.filter(n => n > 33.4).length });
       }
       requestAnimationFrame(step);
@@ -79,12 +88,12 @@ async function profileScroll(cdp) {
     await cdp.send('Tracing.end');
     await done;
     const main = events.find(e => e.name === 'thread_name' && e.args.name === 'CrRendererMain'
-      && events.some(l => l.pid === e.pid && l.tid === e.tid && l.name === 'Layout'));
+      && events.some(l => l.pid === e.pid && l.tid === e.tid && l.name === 'FireAnimationFrame'));
+    assert.ok(main, 'trace contains a renderer main thread');
     const renderer = events.filter(e => e.pid === main?.pid && e.tid === main?.tid);
     const layouts = renderer.filter(e => e.name === 'Layout' && e.ph === 'X');
     console.log('4x CPU scroll trace', JSON.stringify({ ...cadence, layouts: layouts.length,
       layoutMs: Math.round(layouts.reduce((sum, e) => sum + e.dur, 0) / 1000),
-      longTasks: renderer.filter(e => e.name === 'RunTask' && e.dur > 50000).length,
       droppedFrameEvents: events.filter(e => e.name === 'DroppedFrame').length }));
   } finally {
     cdp.ws.removeEventListener('message', collect);
@@ -109,22 +118,45 @@ async function run() {
     const pages = await getJson('http://127.0.0.1:' + port + '/json/list');
     cdp = await connect(pages.find(page => page.type === 'page').webSocketDebuggerUrl);
     const exceptions = [];
+    await cdp.send('Page.enable');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.initialShift = 0;
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.initialShift += entry.value;
+      }).observe({type: 'layout-shift', buffered: true});` });
     cdp.ws.addEventListener('message', event => {
       const m = JSON.parse(event.data);
       if (m.method === 'Runtime.exceptionThrown') exceptions.push(m.params.exceptionDetails.text);
     });
     await cdp.send('Runtime.enable');
-    const viewport = (width, height) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, mobile: false, deviceScaleFactor: 1 });
+    const viewport = (width, height, mobile = false) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, mobile, deviceScaleFactor: 1 });
     const motion = value => cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
     const click = selector => cdp.eval('document.querySelector(' + JSON.stringify(selector) + ').click()');
     const aligned = id => cdp.waitFor('Math.abs(document.querySelector(' + JSON.stringify(id) + ').getBoundingClientRect().top - document.querySelector(".studio-nav").offsetHeight) < 2', id + ' aligned');
-    await viewport(1366, 768);
+    const mobileProfile = process.argv.includes('--mobile-profile');
+    if (process.argv.includes('--fallback')) {
+      await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const originalSupports = CSS.supports.bind(CSS);
+        CSS.supports = (...args) => !String(args[0]).includes('timeline-scope') && originalSupports(...args);` });
+    }
+    if (mobileProfile) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await viewport(mobileProfile ? 390 : 1366, mobileProfile ? 844 : 768, mobileProfile);
     await cdp.send('Page.navigate', { url: origin });
-    await cdp.waitFor("document.querySelector('.is-stacking')", 'stack');
+    await cdp.waitFor(mobileProfile ? "document.querySelector('.ed-hero')" : "document.querySelector('.is-stacking')", 'homepage mode');
     await cdp.eval('document.fonts.ready.then(() => true)');
     await sleep(700);
-    if (process.argv.includes('--profile-only')) return await profileScroll(cdp);
+    if (process.argv.includes('--profile-only') || mobileProfile) {
+      console.log('Initial load layout shift', await cdp.eval('window.initialShift'));
+      return await profileScroll(cdp);
+    }
     await cdp.eval('(' + checkTransitions.toString() + ')()');
+    for (const deltaY of [24, 24, 24, 24]) {
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 30, y: 380, deltaX: 0, deltaY });
+      await sleep(80);
+    }
+    await cdp.waitFor('scrollY >= 60', 'slow wheel scroll');
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 30, y: 380, deltaX: 0, deltaY: -640 });
+    await cdp.waitFor('scrollY === 0', 'fast reverse scroll');
     const hover = async selector => {
       const point = await cdp.eval(`(() => {
         const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
@@ -134,7 +166,7 @@ async function run() {
     };
     if (await cdp.eval("matchMedia('(hover: hover) and (pointer: fine)').matches")) {
       await hover('.hero-words .ed-action');
-      await cdp.waitFor("new DOMMatrix(getComputedStyle(document.querySelector('.action-face')).transform).e > .2", 'magnetic button');
+      await cdp.waitFor("parseFloat(getComputedStyle(document.querySelector('.action-face')).translate) > .2", 'magnetic button');
       await click('a[href="/#pdf-tools"]');
       await aligned('#pdf-tools');
       await hover('.pdf-tool-card');
@@ -163,8 +195,10 @@ async function run() {
     await aligned('#image-tools');
     await click('.studio-brand');
     await cdp.waitFor("scrollY === 0 && document.querySelector('.is-stacking')", 'home restored');
-    for (const [w, h] of [[320, 690], [390, 844], [768, 1024], [1024, 500], [1024, 768], [1440, 900]]) {
-      await viewport(w, h);
+    for (const [w, h] of [[1920, 1080], [1366, 768], [768, 1024], [430, 932], [390, 844], [360, 800], [800, 360], [320, 690]]) {
+      const touch = w <= 800;
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: 5 });
+      await viewport(w, h, touch);
       await sleep(300);
       const overflow = await cdp.eval(`(() => {
         const width = document.documentElement.clientWidth;
@@ -173,19 +207,62 @@ async function run() {
           .map(el => el.tagName + '.' + el.classList.value + ' ' + Math.round(el.getBoundingClientRect().right)).slice(0, 20);
       })()`);
       assert.deepEqual(overflow, [], 'overflow at ' + w + ': ' + overflow.join(', '));
-      assert.equal(await cdp.eval("!!document.querySelector('.is-stacking')"), w > 900 && h >= 540, 'layout at ' + w);
+      assert.equal(await cdp.eval("!!document.querySelector('.is-stacking')"), !touch, 'layout at ' + w);
+      const clipped = await cdp.eval("[...document.querySelectorAll('.line-mask')].filter(el => el.scrollWidth > el.clientWidth + 2).map(el => el.textContent)");
+      assert.deepEqual(clipped, [], 'masked headings fit at ' + w);
+      console.log('PASS viewport ' + w + ' × ' + h + (touch ? ' (emulated touch)' : ' (desktop)'));
     }
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await viewport(1366, 768);
     await motion('reduce');
     await cdp.waitFor("!document.querySelector('.is-stacking') && !document.querySelector('.chapter-stage > div[style*=transform]')", 'reduced motion');
     await motion('no-preference');
     await cdp.waitFor("document.querySelector('.is-stacking')", 'restored motion');
-    await viewport(390, 844);
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await viewport(390, 844, true);
     await click('.nav-toggle');
     await click('.studio-nav-links a[href="/#pdf-tools"]');
     await aligned('#pdf-tools');
     assert.equal(await cdp.eval("document.querySelector('.nav-toggle').getAttribute('aria-expanded')"), 'false');
+    await cdp.send('Input.synthesizeScrollGesture', { x: 180, y: 620, yDistance: -535, speed: 400, gestureSourceType: 'touch' });
+    const start = await cdp.eval('scrollY');
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:180,y:600}]});
+    for (const y of [550, 510, 470, 420]) {
+      await cdp.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:180,y}]});
+      await sleep(25);
+    }
+    await cdp.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    await cdp.waitFor('scrollY > ' + (start + 20), 'native touch scrolling');
+
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await viewport(1366, 768);
+    await cdp.waitFor("document.querySelector('.is-stacking')", 'desktop after rotation');
+    const bindings = async () => {
+      const listeners = {};
+      for (const expression of ['document','window']) {
+        const { result } = await cdp.send('Runtime.evaluate', { expression });
+        const reply = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+        listeners[expression] = reply.listeners.map(l => l.type).sort();
+        await cdp.send('Runtime.releaseObject', { objectId: result.objectId });
+      }
+      return listeners;
+    };
+    await cdp.eval("scrollTo({top:0, behavior:'instant'})");
+    await sleep(1100);
+    const initial = await bindings();
+    const animationCount = await cdp.eval('document.getAnimations().length');
+    for (let i = 0; i < 4; i++) {
+      await click('#image-tools .ed-action');
+      await cdp.waitFor("document.querySelector('.ic-workspace')", 'workspace mount');
+      await click('.studio-brand');
+      await cdp.waitFor("document.querySelector('.is-stacking')", 'return to homepage');
+    }
+    assert.deepEqual(await bindings(), initial, 'document/window listener counts after four route round trips');
+    await sleep(1100);
+    assert.equal(await cdp.eval('document.getAnimations().length'), animationCount, 'animation count after four route round trips');
+    assert.equal(await cdp.eval("document.getAnimations().filter(a => a.playState === 'running' && a.timeline === document.timeline).length"), 0, 'idle homepage has no time-driven animations');
     assert.deepEqual(exceptions, []);
-    console.log('PASS all stack boundaries in both directions, scales, hit testing, navbar tones, route return, mobile anchors, six viewport sizes and reduced-motion switching');
+    console.log('PASS all stack boundaries in both directions, scales, hit testing, navbar tones, route return, mobile anchors, touch scrolling, responsive layouts, reduced motion and listener cleanup');
   } finally {
     cdp?.ws.close();
     chrome.kill();

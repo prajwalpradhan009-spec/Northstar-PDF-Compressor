@@ -10,7 +10,7 @@ export default function Footer() {
   return (
     <footer className="footer" data-surface="black">
       <Reveal variant="wordmark-mask" className="footer-wordmark" aria-hidden="true">
-        <svg viewBox="0 0 1000 170" focusable="false">
+        <svg data-pointer-area="" viewBox="0 0 1000 170" focusable="false">
           <defs>
             <text id={glyphs} x="0" y="153" textLength="1000" lengthAdjust="spacingAndGlyphs">NORTHSTAR</text>
             <clipPath id={glyphs + '-clip'}><use href={'#' + glyphs}/></clipPath>

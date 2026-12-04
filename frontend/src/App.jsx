@@ -1,11 +1,12 @@
-import { lazy, Suspense, useLayoutEffect } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ToastViewport from './components/ToastViewport';
 
-import Home from './pages/Home';
+import { enablePointerMotion } from './lib/pointerMotion';
+const Home = lazy(() => import('./pages/Home'));
 const PdfMerger = lazy(() => import('./pages/PdfMerger'));
 const ImageCompressor = lazy(() => import('./pages/ImageCompressor'));
 const SignIn = lazy(() => import('./pages/SignIn'));
@@ -37,6 +38,7 @@ function ScrollManager() {
 
 export default function App() {
   const { pathname } = useLocation();
+  useEffect(enablePointerMotion, [pathname]);
   return (
     <>
       <a className="skip-link" href="#main">Skip to main content</a>
@@ -44,7 +46,7 @@ export default function App() {
       <Navbar />
 
       <main id="main" data-route={pathname}>
-        <Suspense fallback={<p className="route-loading" role="status">Loading workspace?</p>}>
+        <Suspense fallback={<p className="route-loading" role="status">Loading…</p>}>
           <ScrollManager />
           <Routes>
           <Route path="/" element={<Home />} />

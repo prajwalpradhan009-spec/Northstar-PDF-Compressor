@@ -18,7 +18,7 @@ export default function FileAssembly() {
     <g stroke="#0D0D0D" strokeWidth="1.4" fill="none">
       {[ [18,20], [592,20], [18,477], [592,477] ].map(([x,y])=><path key={x+'-'+y} d={`M${x-6} ${y}h12m-6 -6v12`}/>)}
     </g>
-    <g className="assembly-parts" stroke="#0D0D0D" strokeLinejoin="round">
+    <g className="assembly-parts" data-travel="12" stroke="#0D0D0D" strokeLinejoin="round">
       <g transform="matrix(1 -.39 .79 .64 94 333)">
         <path d="M0 0H244L276 32V177H0Z" fill={`url(#${hatch})`} strokeWidth="2"/>
       </g>

@@ -1,0 +1,86 @@
+export const desktopMotion = '(min-width: 901px) and (min-height: 540px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
+
+// One demand-driven frame draws every layer in the current hit area. Geometry
+// belongs to the stationary hit area, never to the child being translated.
+function trackPointer() {
+  const controller = new AbortController();
+  const options = { passive: true, signal: controller.signal };
+  let area, box, layers, light, frame = 0, last = 0;
+  let x, y, targetX, targetY;
+
+  function release() {
+    if (!area) return;
+    cancelAnimationFrame(frame);
+    frame = last = 0;
+    window.removeEventListener('scroll', release);
+    area.classList.remove('pointer-active');
+    layers.forEach(node => node.style.removeProperty('translate'));
+    area = box = null;
+  }
+
+  function draw(now) {
+    frame = 0;
+    box ??= area.getBoundingClientRect();
+    if (!box.width || !box.height) return release();
+    x ??= light ? targetX : box.left + box.width / 2;
+    y ??= light ? targetY : box.top + box.height / 2;
+    const fraction = 1 - Math.exp(-Math.min(now - last || 16, 40) / 52);
+    last = now;
+    x += (targetX - x) * fraction;
+    y += (targetY - y) * fraction;
+    const px = (x - box.left) / box.width;
+    const py = (y - box.top) / box.height;
+    for (const node of layers) {
+      const travel = Number(node.dataset.travel);
+      node.style.translate = ((px * 2 - 1) * travel) + 'px ' + ((py * 2 - 1) * travel) + 'px';
+    }
+    if (light) {
+      const svg = area instanceof SVGSVGElement;
+      light.style.transform = 'translate(' + px * (svg ? 1000 : box.width) + 'px,' + py * (svg ? 170 : box.height) + 'px)';
+    }
+    if (Math.abs(targetX - x) + Math.abs(targetY - y) > 0.15) frame = requestAnimationFrame(draw);
+  }
+
+  function move(event) {
+    if (event.buttons || event.pointerType === 'touch') return release();
+    const hit = event.target.closest?.('[data-pointer-area]');
+    if (hit !== area) {
+      release();
+      if (!hit) return;
+      area = hit;
+      layers = [...area.querySelectorAll('[data-travel]')];
+      light = area.querySelector('.card-spotlight, .wordmark-light');
+      x = y = undefined;
+      area.classList.add('pointer-active');
+      window.addEventListener('scroll', release, options);
+    }
+    if (!area) return;
+    targetX = event.clientX;
+    targetY = event.clientY;
+    if (!frame) frame = requestAnimationFrame(draw);
+  }
+  document.addEventListener('pointermove', move, options);
+  document.addEventListener('pointerout', event => { if (!event.relatedTarget) release(); }, options);
+  document.addEventListener('pointerdown', release, options);
+  document.addEventListener('pointercancel', release, options);
+  window.addEventListener('blur', release, options);
+  window.addEventListener('resize', release, options);
+  return () => { controller.abort(); release(); };
+}
+
+export function enablePointerMotion() {
+  const media = matchMedia(desktopMotion);
+  let stop;
+  function configure() {
+    stop?.();
+    stop = media.matches && !navigator.maxTouchPoints && !navigator.connection?.saveData ? trackPointer() : null;
+    document.documentElement.classList.toggle('pointer-motion', Boolean(stop));
+  }
+  configure();
+  media.addEventListener('change', configure);
+  return () => {
+    stop?.();
+    media.removeEventListener('change', configure);
+    document.documentElement.classList.remove('pointer-motion');
+  };
+}

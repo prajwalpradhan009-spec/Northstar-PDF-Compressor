@@ -750,13 +750,8 @@
   border-color: var(--cyan);
   background: rgba(34, 211, 238, 0.11);
   box-shadow: var(--glow-cyan);
-  animation: dropPulse 1.5s ease-in-out infinite;
 }
 
-@keyframes dropPulse {
-  0%, 100% { box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.32), 0 10px 46px -8px rgba(34, 211, 238, 0.5); }
-  50% { box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.6), 0 14px 60px -6px rgba(34, 211, 238, 0.75); }
-}
 
 .dropzone--success {
   border-color: var(--green);
@@ -795,12 +790,7 @@
 
 .dropzone:hover .dropzone-icon { transform: translateY(-4px) scale(1.05); }
 
-.dropzone--dragging .dropzone-icon { animation: dropBounce 1.1s ease-in-out infinite; }
-
-@keyframes dropBounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-10px); }
-}
+.dropzone--dragging .dropzone-icon { transform: translateY(-3px); }
 
 .dropzone-icon svg { width: 34px; height: 34px; }
 
@@ -1410,8 +1400,6 @@
   display: grid;
   place-items: center;
   background: rgba(4, 5, 14, 0.66);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   animation: fadeIn 200ms var(--ease-out);
 }
 
@@ -1441,8 +1429,6 @@
   place-items: center;
   padding: 20px;
   background: rgba(4, 5, 14, 0.68);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
   animation: fadeIn 200ms var(--ease-out);
   overflow-y: auto;
 }
@@ -2722,7 +2708,7 @@ body:has(.hero) .nav-link.active {
   background: rgba(23, 105, 255, 0.12);
   border: 1px solid rgba(25, 217, 255, 0.3);
   color: #19D9FF;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -2878,7 +2864,7 @@ body:has(.hero) .nav-link.active {
   background: rgba(32, 227, 162, 0.1);
   border: 1px solid rgba(32, 227, 162, 0.28);
   color: #20E3A2;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -2974,7 +2960,7 @@ body:has(.hero) .nav-link.active {
 }
 
 .forest-tag {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.72rem;
   letter-spacing: 0.12em;
   padding: 5px 11px;
@@ -3132,7 +3118,7 @@ body:has(.hero) .nav-link.active {
   align-items: center;
   gap: 8px;
   color: #C8102E;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.82rem;
   font-weight: 800;
   letter-spacing: 0.18em;
@@ -3141,7 +3127,7 @@ body:has(.hero) .nav-link.active {
 
 .workflow-tag-right {
   text-align: right;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.76rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -3282,7 +3268,7 @@ body:has(.hero) .nav-link.active {
   justify-content: center;
   gap: 8px;
   color: #8C8880;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.72rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -3352,7 +3338,7 @@ body:has(.hero) .nav-link.active {
   align-items: center;
   gap: 8px;
   color: #FF1744;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.82rem;
   font-weight: 800;
   letter-spacing: 0.18em;
@@ -3625,7 +3611,7 @@ body:has(.hero) .nav-link.active {
 
 .auth-hero-title .line-sub {
   display: block;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: clamp(0.78rem, 1.2vw, 0.88rem);
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -3672,7 +3658,7 @@ body:has(.hero) .nav-link.active {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -3695,7 +3681,7 @@ body:has(.hero) .nav-link.active {
 }
 
 .holo-sub-tag {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.72rem;
   font-weight: 700;
   padding: 4px 10px;
@@ -3891,7 +3877,7 @@ body:has(.hero) .nav-link.active {
 }
 
 .auth-showcase-badge {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -3998,7 +3984,7 @@ body:has(.hero) .nav-link.active {
 
 .auth-strength-value {
   font-weight: 700;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   letter-spacing: 0.04em;
 }
 
@@ -4098,7 +4084,7 @@ body:has(.hero) .nav-link.active {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mono);
   font-size: 0.75rem;
   margin-bottom: 22px;
 }

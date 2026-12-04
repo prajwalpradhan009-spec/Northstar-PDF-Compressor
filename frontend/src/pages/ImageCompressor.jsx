@@ -411,19 +411,15 @@ export default function ImageCompressor({ resize = false }) {
 
   return (
     <div className="page page--top studio-workspace ic-page">
-      <header className="ic-hero" data-surface={resize ? 'lime' : 'ice'}>
+      <header className="ic-hero" data-surface={resize ? 'sage' : 'mist'}>
         <div className="ic-intro">
           <p className="ic-eyebrow"><span />NorthStar / Image {resize ? 'resizer' : 'compressor'}</p>
           <h1><span><b>{resize ? 'ANY SIZE.' : 'LESS SIZE.'}</b></span><span><b>{resize ? 'EVERY PIXEL.' : 'MORE CLARITY.'}</b></span></h1>
           <p>{resize ? 'Choose pixel dimensions, preserve proportions and compare your output before downloading.' : 'Choose a target size, compare fine detail and download the result in your preferred format.'}</p>
           <div className="ic-hero-actions"><a href="#image-workspace">Open workspace <Upload size={17}/></a><a href="#image-engine">Explore the engine ↓</a></div>
         </div>
-        <figure className="ic-plate" onPointerMove={event => {
-          if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-          const box = event.currentTarget.getBoundingClientRect();
-          event.currentTarget.style.setProperty('--offset', ((event.clientX - box.left) / box.width - 0.5) * 10 + 'px');
-        }} onPointerLeave={event => event.currentTarget.style.setProperty('--offset','0px')}>
-          <div className="ic-film"><div className="ic-landscape" role="img" aria-label="Alpine landscape with a detail inspection frame"><i /></div>
+        <figure className="ic-plate">
+          <div className="ic-film"><div className="ic-landscape"><img src="/alpine-field.webp" srcSet="/alpine-preview-420.webp 420w, /alpine-field.webp 780w" sizes="(max-width: 700px) 90vw, 36vw" width="780" height="520" decoding="async" alt="Alpine landscape with a detail inspection frame"/><i /></div>
           <figcaption><span>Alpine field</span><span>Detail study</span></figcaption></div>
         </figure>
       </header>

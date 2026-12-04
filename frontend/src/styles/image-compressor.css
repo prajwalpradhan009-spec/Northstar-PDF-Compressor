@@ -392,8 +392,9 @@ body:has(.ic-page) { background: #fff; }
 .ic-hero-actions a, .ic-end a { border: 1px solid #e5e5e5; border-radius: 8px; padding: 12px 18px; color: #0d0d0d; font-weight: 650; font-size: 15px; display: inline-flex; gap: 10px; align-items: center; text-decoration: none; }
 .ic-hero-actions a:first-child, .ic-end a { background: #ff531a; border-color: transparent; }
 .ic-plate { margin: 0; padding: clamp(19px,3vw,38px); background: #f7f7f7; border: 1px solid #e5e5e5; border-radius: 10px; }
-.ic-film { padding: 9px; background: #fff; border: 1px solid #ddd; transform: rotate(2deg) translateX(var(--offset,0px)); transition: transform .22s ease-out; }
-.ic-landscape { position: relative; aspect-ratio: 1.58; background: center / cover url('/alpine-field.webp'); }
+.ic-film { padding: 9px; background: #fff; border: 1px solid #ddd; transform: rotate(2deg); }
+.ic-landscape { position: relative; aspect-ratio: 1.58; overflow: hidden; }
+.ic-landscape img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ic-landscape i { position: absolute; inset: 21% 14% 15% 41%; border: 2px solid #ff531a; box-shadow: 0 0 0 1px #fff8; }
 .ic-landscape i::after { content: '+'; color: white; font: 25px/1 monospace; position: absolute; inset: 50% auto auto 50%; transform: translate(-50%,-50%); }
 .ic-film figcaption { display: flex; gap: 6px; justify-content: space-between; padding: 10px 1px 1px; font-size: 9px; }
@@ -425,18 +426,7 @@ body:has(.ic-page) { background: #fff; }
 .ic-page .ic-slider-knob,.ic-page .ic-slider-divider { background:#bd390d; }
 .ic-page .modal:fullscreen { max-width:none; width:100%; height:100%; overflow:auto; background:white; }
 .ic-page .ic-side-col,.ic-page .setting { min-width:0; }
-@keyframes ic-rise { from { transform:translateY(105%); } to { transform:translateY(0); } }
-@keyframes ic-enter { from { opacity:.6; transform:scale(.98); } to { opacity:1; transform:scale(1); } }
-@keyframes ic-inspect { 50% { transform:translate(-8%,3%); } }
 @media (prefers-reduced-motion:no-preference) {
-  .ic-intro h1 b { animation:ic-rise .64s both; }
-  .ic-intro h1 span+span b { animation-delay:.08s; }
-  .ic-landscape i { animation:ic-inspect 6s ease-in-out infinite; }
-  .ic-workspace .dropzone,.ic-page .metric,.ic-compare-modal { animation:ic-enter .55s both; }
-  .ic-mode-card,.ic-page .metric { animation:ic-enter .5s both; }
-  .ic-mode-card:nth-child(2),.ic-page .metric:nth-child(2) { animation-delay:.06s; }
-  .ic-mode-card:nth-child(3),.ic-page .metric:nth-child(3) { animation-delay:.12s; }
-  .ic-mode-card:nth-child(4) { animation-delay:.18s; }
   .ic-notes .slide-up:not(.is-in) { transform:translateX(-26px); }
   .ic-notes .ic-privacy:not(.is-in) { transform:translateX(26px); }
   .ic-page .dropzone:hover .dropzone-icon { transform:translateY(-3px); }
@@ -455,5 +445,5 @@ body:has(.ic-page) { background: #fff; }
 }
 
 .ic-split-scroll { max-height:min(50vh,450px); overflow:auto; }
-body:has(.ic-page) .studio-nav { background:rgb(255 255 255 / .96); backdrop-filter:blur(10px); }
+
 .ic-workspace .ic-mode-top strong { text-transform:uppercase; }

@@ -1,103 +1,74 @@
-﻿import gsap from 'gsap';
+import { observeOnce } from './visibility';
+import { desktopMotion } from './pointerMotion';
 
-// The latest pointer sample wins. Read one stable hit area per frame, then
-// update only its decorative children. quickTo sleeps when interpolation ends.
-function bindPointer(root, footer) {
-  const bindings = new Map();
-  const ease = (node, property) => gsap.quickTo(node, property, { duration: .24, ease: 'power3.out' });
-  function layer(node, travel) {
-    const x = ease(node, 'x'), y = ease(node, 'y');
-    return (px, py) => { x(px * travel); y(py * travel); };
-  }
-  function parallax(area, ...layers) {
-    bindings.set(area, (point, box) => {
-      const x = point ? (point.clientX - box.left) / box.width - .5 : 0;
-      const y = point ? (point.clientY - box.top) / box.height - .5 : 0;
-      layers.forEach(move => move(x, y));
+// Older browsers scrub paused Web Animations on the same native scroll range.
+// Measure the two boundaries only when content or viewport dimensions change.
+function scrubFallback(root, chapters) {
+  const nav = document.querySelector('.studio-nav');
+  const scenes = chapters.map(chapter => {
+    const incoming = chapter.nextElementSibling;
+    const paused = (node, frames) => {
+      const animation = node.animate(frames, { duration: 1000, fill: 'both' });
+      animation.pause();
+      return animation;
+    };
+    const animations = [paused(chapter.querySelector('.chapter-stage > div'),
+      [{ transform: 'scale(1)' }, { transform: 'scale(.97)' }])];
+    incoming.querySelectorAll('.pdf-folios i').forEach((sheet, index) => {
+      const start = { transform: 'translateY(20px) rotate(-3deg)' };
+      animations.push(paused(sheet, [start, { ...start, offset: .08 + index * .08 }, { transform: 'none' }]));
     });
-  }
-  parallax(root.querySelector('.assembly-figure'), layer(root.querySelector('.assembly-parts'), 24));
-  parallax(root.querySelector('.resize-board'), layer(root.querySelector('.resize-frame'), 16));
-  const stack = root.querySelector('.document-stack');
-  parallax(stack, layer(stack.firstElementChild, -18), layer(stack.lastElementChild, 24));
-  root.querySelectorAll('.ed-action').forEach(link => parallax(link, layer(link.firstElementChild, 12)));
-
-  function spotlight(area, light, svg) {
-    const x = ease(light, 'x'), y = ease(light, 'y'), alpha = ease(light, 'opacity');
-    if (!svg) gsap.set(light, { xPercent: -50, yPercent: -50 });
-    bindings.set(area, (point, box) => {
-      if (point) {
-        x((point.clientX - box.left) * (svg ? 1000 / box.width : 1));
-        y((point.clientY - box.top) * (svg ? 170 / box.height : 1));
-      }
-      alpha(point ? 1 : 0);
-    });
-  }
-  root.querySelectorAll('.card-spotlight').forEach(light => spotlight(light.parentElement, light));
-  const mark = footer.querySelector('.footer-wordmark svg');
-  spotlight(mark, mark.querySelector('.wordmark-light'), true);
-
-  let active, sample, frame;
-  const reset = () => {
-    cancelAnimationFrame(frame);
-    frame = 0;
-    bindings.get(active)?.(null);
-    active = null;
-  };
+    return { incoming, animations, start: 0, duration: 1, time: -1 };
+  });
+  let frame = 0, dirty = true;
   function paint() {
     frame = 0;
-    let area = sample.target;
-    while (area && !bindings.has(area)) area = area.parentElement;
-    const box = area?.getBoundingClientRect();
-    if (active !== area) bindings.get(active)?.(null);
-    active = area;
-    if (box) bindings.get(area)(sample, box);
+    const y = window.scrollY;
+    if (dirty) {
+      const height = document.documentElement.clientHeight;
+      const distance = Math.max(1, height - nav.offsetHeight);
+      for (const scene of scenes) {
+        scene.start = scene.incoming.getBoundingClientRect().top + y - height;
+        scene.duration = distance;
+      }
+      dirty = false;
+    }
+    for (const scene of scenes) {
+      const time = 1000 * Math.max(0, Math.min(1, (y - scene.start) / scene.duration));
+      if (time === scene.time) continue;
+      scene.time = time;
+      scene.animations.forEach(animation => { animation.currentTime = time; });
+    }
   }
-  const move = event => {
-    if (event.pointerType === 'touch' || event.buttons) return reset();
-    sample = event;
-    if (!frame) frame = requestAnimationFrame(paint);
+  function schedule() { if (!frame) frame = requestAnimationFrame(paint); }
+  function measure() { dirty = true; schedule(); }
+  const resize = new ResizeObserver(measure);
+  root.querySelectorAll('.chapter-stage').forEach(stage => resize.observe(stage));
+  resize.observe(nav);
+  window.addEventListener('resize', measure);
+  window.addEventListener('scroll', schedule, { passive: true });
+  paint();
+  return () => {
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+    window.removeEventListener('resize', measure);
+    window.removeEventListener('scroll', schedule);
+    scenes.forEach(scene => scene.animations.forEach(animation => animation.cancel()));
   };
-  const leave = event => { if (!event.relatedTarget) reset(); };
-  const controller = new AbortController();
-  const options = { passive: true, signal: controller.signal };
-  document.addEventListener('pointermove', move, options);
-  document.addEventListener('pointerout', leave, options);
-  document.addEventListener('pointercancel', reset, options);
-  window.addEventListener('blur', reset, options);
-  return () => { controller.abort(); cancelAnimationFrame(frame); };
 }
 
-export function animateHome(root) {
+function enableStack(root) {
   const chapters = [...root.querySelectorAll('[data-overlap]')];
-  const footer = document.querySelector('.footer');
-  let alive = true, stopPointer, fallback;
-  const context = gsap.context(() => { stopPointer = bindPointer(root, footer); }, root);
+
   root.classList.add('is-stacking');
   const sizes = new ResizeObserver(entries => {
     for (const entry of entries) entry.target.style.setProperty('--panel-height', entry.contentRect.height + 'px');
   });
   chapters.forEach(chapter => sizes.observe(chapter.firstElementChild));
 
-  // Native view timelines follow compositor scrolling. Older desktop engines
-  // use the same two boundaries measured by ScrollTrigger.
-  if (!(CSS.supports('timeline-scope: --cover') && CSS.supports('animation-range: cover 0% exit-crossing 0%'))) {
-    import('gsap/ScrollTrigger').then(({ ScrollTrigger }) => {
-      if (!alive) return;
-      gsap.registerPlugin(ScrollTrigger);
-      fallback = gsap.context(() => {
-        for (const chapter of chapters) {
-          const trigger = chapter.nextElementSibling;
-          const tl = gsap.timeline({ scrollTrigger: { trigger, start: 'top bottom',
-            end: () => 'top ' + document.querySelector('.studio-nav').offsetHeight + 'px', scrub: true } });
-          tl.to(chapter.querySelector('.chapter-stage > div'), { scale: .97, opacity: .96, ease: 'none' });
-          const documents = trigger.querySelectorAll('.pdf-folios i');
-          if (documents.length) tl.from(documents, { y: 16, rotation: -3, stagger: .05 }, 0);
-        }
-      }, root);
-      document.fonts.ready.then(() => { if (alive) ScrollTrigger.refresh(); });
-    }).catch(() => root.classList.remove('is-stacking'));
-  }
+  const native = CSS.supports('timeline-scope: --cover') && CSS.supports('animation-range: entry-crossing 0% entry-crossing 100%');
+  root.classList.toggle('native-timelines', native);
+  const stopFallback = native ? null : scrubFallback(root, chapters);
 
   function revealFocus(event) {
     const chapter = event.target.closest('[data-overlap]');
@@ -108,13 +79,31 @@ export function animateHome(root) {
   }
   root.addEventListener('focusin', revealFocus);
   return () => {
-    alive = false;
-    stopPointer();
-    context.revert();
-    fallback?.revert();
+    stopFallback?.();
     sizes.disconnect();
     chapters.forEach(chapter => chapter.firstElementChild.style.removeProperty('--panel-height'));
     root.removeEventListener('focusin', revealFocus);
-    root.classList.remove('is-stacking');
+    root.classList.remove('is-stacking', 'native-timelines');
+  };
+}
+
+export function configureHome(root) {
+  if (navigator.connection?.saveData) return;
+  const desktop = matchMedia(desktopMotion);
+  let stopStack;
+  function configure() {
+    stopStack?.();
+    stopStack = desktop.matches && !navigator.maxTouchPoints ? enableStack(root) : null;
+  }
+  configure();
+  desktop.addEventListener('change', configure);
+  const cleanups = [...root.querySelectorAll('.ed-section')].map(section =>
+    observeOnce(section, () => section.classList.add('entered')));
+  root.classList.add('motion-ready');
+  return () => {
+    stopStack?.();
+    cleanups.forEach(cancel => cancel());
+    desktop.removeEventListener('change', configure);
+    root.classList.remove('motion-ready');
   };
 }

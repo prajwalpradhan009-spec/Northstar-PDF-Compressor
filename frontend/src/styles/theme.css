@@ -131,8 +131,6 @@ html {
 body {
   min-height: 100vh;
   min-height: 100dvh;
-  /* Sky gradient is painted by CloudBackground (fixed layer z-index 0).
-     Body background is transparent so the sky shows through. */
   background: transparent;
   color: var(--text);
   font-family: 'Inter', 'Manrope', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -145,7 +143,6 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* The sky-bg fixed layer lives at z-index 0; #root sits above it. */
 #root {
   position: relative;
   z-index: 1;
@@ -557,8 +554,7 @@ input[type='range']:focus-visible {
 .fade-in,
 .slide-up {
   opacity: 0;
-  transition: opacity 760ms var(--ease-out), transform 760ms var(--ease-out);
-  will-change: opacity, transform;
+  transition: opacity 320ms var(--ease-out), transform 320ms var(--ease-out);
 }
 
 .fade-in.is-in {
@@ -566,7 +562,7 @@ input[type='range']:focus-visible {
 }
 
 .slide-up {
-  transform: translateY(26px);
+  transform: translateY(12px);
 }
 
 .slide-up.is-in {

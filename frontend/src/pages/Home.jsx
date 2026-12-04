@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import FileAssembly, { NorthStarMark } from '../components/FileAssembly';
-import { observeOnce } from '../lib/visibility';
+import { configureHome } from '../lib/homeMotion';
 import { Archive, ArrowDown, ArrowRight, FileText, Layers, Lock, Minus, Plus, Scan, ShieldCheck, Sliders } from '../components/icons';
 
 const faqs = [
@@ -15,7 +15,13 @@ const faqs = [
 
 function Headline({ lines, hero = false }) {
   const Tag = hero ? 'h1' : 'h2';
-  return <Tag className="display-type">{lines.map((line, i) => <span className="line-mask" key={line}><span>{hero ? line.split(' ').map((word, j) => <span key={word}>{j > 0 && ' '}<span className="hero-word" style={{'--beat': i * 2 + j}}>{word}{i === 1 && j === 1 && <b>.</b>}</span></span>) : line}</span></span>)}</Tag>;
+  return <Tag className="display-type">{lines.map((line, i) => (
+    <span className="line-mask" key={line}><span>
+      {hero ? line.split(' ').map((word, j) => <span key={word}>{j > 0 && ' '}
+        <span className="hero-word" style={{ '--beat': i * 2 + j }}>{word}</span>
+      </span>) : line}
+    </span></span>
+  ))}</Tag>;
 }
 
 function Chapter({ id, className, children, overlap, 'data-surface': surface }) {
@@ -25,15 +31,15 @@ function Chapter({ id, className, children, overlap, 'data-surface': surface }) 
 }
 
 function Action({ to, children, secondary = false }) {
-  return <Link className={'ed-action' + (secondary ? ' secondary' : '')} to={to}><span className="action-face">{children}<ArrowRight size={18}/></span></Link>;
+  return <Link data-pointer-area="" className={'ed-action' + (secondary ? ' secondary' : '')} to={to}><span className="action-face" data-travel="6">{children}<ArrowRight size={18}/></span></Link>;
 }
 
 function ImageStudy() {
   const [split, setSplit] = useState(52);
   return <figure className="image-study">
     <div className="study-picture" style={{'--split': split + '%'}}>
-      <img src="/alpine-comparison.webp" width="780" height="520" loading="lazy" alt="Compressed alpine landscape"/>
-      <img className="study-original" src="/alpine-field.webp" width="780" height="520" loading="lazy" alt="Original alpine landscape"/>
+      <img src="/alpine-comparison.webp" width="780" height="520" loading="lazy" decoding="async" alt="Compressed alpine landscape"/>
+      <img className="study-original" src="/alpine-field.webp" width="780" height="520" loading="lazy" decoding="async" alt="Original alpine landscape"/>
       <span className="study-divider" aria-hidden="true"><b>↔</b></span>
       <input type="range" min="0" max="100" value={split} onChange={e=>setSplit(Number(e.target.value))} aria-label="Original image reveal" aria-valuetext={split + '% original'}/>
     </div>
@@ -44,8 +50,8 @@ function ImageStudy() {
 function ResizeStudy() {
   const [width, setWidth] = useState(624);
   return <figure className="resize-study">
-    <div className="resize-board"><div className="resize-frame" style={{width: (width / 780 * 88) + '%'}}>
-      <div className="resize-crop"><img loading="lazy" width="780" height="520" src="/alpine-field.webp" alt="Alpine landscape resize preview"/></div>
+    <div className="resize-board" data-pointer-area=""><div className="resize-frame" data-travel="8" style={{width: (width / 780 * 88) + '%'}}>
+      <div className="resize-crop"><img loading="lazy" decoding="async" width="780" height="520" src="/alpine-field.webp" srcSet="/alpine-preview-420.webp 420w, /alpine-field.webp 780w" sizes="(max-width: 700px) 80vw, 38vw" alt="Alpine landscape resize preview"/></div>
       <i/><i/><i/><i/>
     </div></div>
     <figcaption><label htmlFor="resize-study">Preview width</label><output htmlFor="resize-study">{width} × {Math.round(width*2/3)} px</output></figcaption>
@@ -54,8 +60,8 @@ function ResizeStudy() {
 }
 
 function DocumentStack() {
-  return <div className="document-stack" aria-label="Three documents arranged in merge order">
-    {['01','02','03'].map((n,i)=><div key={n} className="sheet-plane">
+  return <div className="document-stack" data-pointer-area="" aria-label="Three documents arranged in merge order">
+    {['01','02','03'].map((n,i)=><div key={n} className="sheet-plane" data-travel={[-9, 0, 12][i]}>
       <div className={'stack-sheet sheet-'+i}><div><FileText size={24}/><span>PDF / {n}</span></div><b>{n}</b><hr/><hr/></div>
     </div>)}
   </div>;
@@ -67,41 +73,7 @@ export default function Home() {
   const [target, setTarget] = useState('100kb');
   useEffect(() => {
     document.title = 'NorthStar — Your files. Made simple.';
-    if (navigator.connection?.saveData) return;
-    const home = root.current;
-    const motion = matchMedia('(prefers-reduced-motion: no-preference)');
-    const desktop = matchMedia('(min-width: 901px) and (min-height: 540px) and (hover: hover) and (pointer: fine) and (any-pointer: fine)');
-    let generation = 0;
-    let stopDesktop;
-    let cancelEntrances = [];
-    function configure() {
-      const current = ++generation;
-      stopDesktop?.();
-      stopDesktop = undefined;
-      cancelEntrances.forEach(cancel => cancel());
-      cancelEntrances = [];
-      if (!motion.matches) return;
-      for (const section of home.querySelectorAll('.ed-section')) {
-        if (!section.classList.contains('entered')) {
-          cancelEntrances.push(observeOnce(section, () => section.classList.add('entered')));
-        }
-      }
-      if (desktop.matches && navigator.maxTouchPoints === 0) {
-        import('../lib/homeMotion').then(({ animateHome }) => {
-          if (generation === current) stopDesktop = animateHome(home);
-        }).catch(() => { /* Native layout remains usable if the optional chunk fails. */ });
-      }
-    }
-    configure();
-    desktop.addEventListener('change', configure);
-    motion.addEventListener('change', configure);
-    return () => {
-      generation++;
-      desktop.removeEventListener('change', configure);
-      motion.removeEventListener('change', configure);
-      cancelEntrances.forEach(cancel => cancel());
-      stopDesktop?.();
-    };
+    return configureHome(root.current);
   }, []);
 
   return <div className="editorial-home" ref={root}>
@@ -109,18 +81,18 @@ export default function Home() {
       <div className="hero-spread">
         <div className="hero-words">
           <p className="ed-label"><NorthStarMark/> File processing studio</p>
-          <Headline hero lines={['YOUR FILES.', 'MADE SIMPLE']}/>
+          <Headline hero lines={['YOUR FILES.', 'MADE SIMPLE.']}/>
           <p className="ed-lead">A precise toolkit for everyday files. Merge documents, compress images, and resize with control over every pixel.</p>
           <div className="ed-actions"><Action to="/#pdf-tools">Explore tools</Action><Action secondary to="/image-compress">Compress an image</Action></div>
         </div>
-        <div className="assembly-figure"><FileAssembly/></div>
+        <div className="assembly-figure" data-pointer-area=""><FileAssembly/></div>
       </div>
       <div className="hero-baseline"><Link to="/#pdf-tools"><ArrowDown size={15}/> Scroll to explore</Link><span>PDF <i/> JPG <i/> PNG <i/> WEBP <i/> AVIF</span></div>
     </Chapter>
 
     <Chapter id="pdf-tools" className="ed-section ed-pdf" data-surface="navy">
       <div className="ed-copy"><p className="ed-label"><Layers/> Document workspace</p><Headline lines={['POWERFUL.','PDF TOOLS.']}/><p className="ed-lead">Bring a collection of documents into one PDF, in the order you choose.</p></div>
-      <Link className="pdf-tool-card" to="/pdf-merge"><span aria-hidden="true" className="card-spotlight"/><div className="card-top"><div className="pdf-folios" aria-hidden="true"><i/><i/><i><FileText/></i></div><span className="ed-label">PDF → PDF</span></div><div><h3>Merge PDFs</h3><p>Inspect page counts, arrange your files and download a single document.</p></div><span className="card-open">Open merger <ArrowRight/></span></Link>
+      <Link className="pdf-tool-card" data-pointer-area="" to="/pdf-merge"><span aria-hidden="true" className="card-spotlight"/><div className="card-top"><div className="pdf-folios" aria-hidden="true"><i/><i/><i><FileText/></i></div><span className="ed-label">PDF → PDF</span></div><div><h3>Merge PDFs</h3><p>Inspect page counts, arrange your files and download a single document.</p></div><span className="card-open">Open merger <ArrowRight/></span></Link>
     </Chapter>
 
     <Chapter id="image-tools" className="ed-section" data-surface="mist">
@@ -139,7 +111,7 @@ export default function Home() {
 
     <Chapter id="about" className="ed-section feature-showcase" data-surface="sand">
       <div><p className="ed-label"><NorthStarMark/> Workspace features</p><Headline lines={['Less friction.', 'More focus.']}/></div>
-      <div className="feature-list">{[[Sliders,'Fine-grained controls','Choose quality, format, dimensions and target size.'],[Scan,'Side-by-side inspection','Zoom into your original and the actual encoded output.'],[Archive,'One download or a batch','Name your files and save them individually or together in a ZIP.']].map(([Icon,title,detail],i)=><article key={title}><span aria-hidden="true" className="card-spotlight"/><span className="ed-label">0{i+1}</span><Icon/><div><h3>{title}</h3><p>{detail}</p></div></article>)}</div>
+      <div className="feature-list">{[[Sliders,'Fine-grained controls','Choose quality, format, dimensions and target size.'],[Scan,'Side-by-side inspection','Zoom into your original and the actual encoded output.'],[Archive,'One download or a batch','Name your files and save them individually or together in a ZIP.']].map(([Icon,title,detail],i)=><article key={title} data-pointer-area=""><span aria-hidden="true" className="card-spotlight"/><span className="ed-label">0{i+1}</span><Icon/><div><h3>{title}</h3><p>{detail}</p></div></article>)}</div>
     </Chapter>
 
     <Chapter id="security" className="ed-section" data-surface="white">
