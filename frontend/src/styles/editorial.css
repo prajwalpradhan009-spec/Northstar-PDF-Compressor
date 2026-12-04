@@ -80,7 +80,7 @@ body, body:has(.ic-page) { background: var(--white); color: var(--ink); font-fam
 .display-type { font: 400 clamp(4.35rem,7.6vw,7rem)/1.02 var(--display); letter-spacing: -.036em; text-transform: uppercase; margin: 0; }
 .ed-hero .display-type { font-size: clamp(4.6rem,7.9vw,9.375rem); line-height: 1; }
 .display-type .line-mask { display: block; overflow: clip; }
-.line-mask > span, .hero-word { display: inline-block; }
+.line-mask > span { display: inline-block; }
 .line-mask > span { padding: .015em .035em .03em 0; }
 .display-type b { font-weight: inherit; color: var(--orange); }
 .ed-lead { margin: 1.55rem 0 0; max-width: 44ch; font: 440 clamp(1rem,1.3vw,1.22rem)/1.55 var(--sans); letter-spacing: -.025em; }

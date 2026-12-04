@@ -15,11 +15,9 @@ const faqs = [
 
 function Headline({ lines, hero = false }) {
   const Tag = hero ? 'h1' : 'h2';
-  return <Tag className="display-type">{lines.map((line, i) => (
+  return <Tag className="display-type">{lines.map(line => (
     <span className="line-mask" key={line}><span>
-      {hero ? line.split(' ').map((word, j) => <span key={word}>{j > 0 && ' '}
-        <span className="hero-word" style={{ '--beat': i * 2 + j }}>{word}</span>
-      </span>) : line}
+      {line}
     </span></span>
   ))}</Tag>;
 }

@@ -1,4 +1,3 @@
-import { observeOnce } from './visibility';
 import { desktopMotion } from './pointerMotion';
 
 // Older browsers scrub paused Web Animations on the same native scroll range.
@@ -97,13 +96,8 @@ export function configureHome(root) {
   }
   configure();
   desktop.addEventListener('change', configure);
-  const cleanups = [...root.querySelectorAll('.ed-section')].map(section =>
-    observeOnce(section, () => section.classList.add('entered')));
-  root.classList.add('motion-ready');
   return () => {
     stopStack?.();
-    cleanups.forEach(cancel => cancel());
     desktop.removeEventListener('change', configure);
-    root.classList.remove('motion-ready');
   };
 }
