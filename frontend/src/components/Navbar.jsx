@@ -4,9 +4,18 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { initials } from '../lib/format';
 import {
-  ChevronDown, LayoutDashboard, LogOut, Menu,
+  ArrowRight, ChevronDown, LayoutDashboard, LogOut, Menu,
   Settings, X,
 } from './icons';
+
+function FoldingLabel({ children }) {
+  return (
+    <span className="nav-fold">
+      <span className="nav-fold__face nav-fold__face--original">{children}</span>
+      <span className="nav-fold__face nav-fold__face--reveal" aria-hidden="true">{children}</span>
+    </span>
+  );
+}
 
 export default function Navbar() {
   const { user, isAuthenticated, loading, logout } = useAuth();
@@ -135,10 +144,10 @@ export default function Navbar() {
           <img className="studio-logo" src="/compass-128.png" alt="" width="46" height="46" />NorthStar
         </Link>
         <div className={'studio-nav-links' + (menuOpen ? ' open' : '')} id="northstar-mobile-menu" onClick={() => setMenuOpen(false)}>
-          <Link to="/" className={activeSection === '' ? 'active' : undefined} aria-current={activeSection === '' ? 'page' : undefined}>Home</Link>
-          <Link to="/#pdf-tools" className={activeSection === '#pdf-tools' ? 'active' : undefined} aria-current={activeSection === '#pdf-tools' ? 'page' : undefined}>PDF tools</Link>
-          <Link to="/#image-tools" className={activeSection === '#image-tools' ? 'active' : undefined} aria-current={activeSection === '#image-tools' ? 'page' : undefined}>Image tools</Link>
-          <Link to="/#about" className={activeSection === '#about' ? 'active' : undefined} aria-current={activeSection === '#about' ? 'page' : undefined}>About</Link>
+          <Link to="/" className={activeSection === '' ? 'active' : undefined} aria-current={activeSection === '' ? 'page' : undefined}><FoldingLabel>Home</FoldingLabel></Link>
+          <Link to="/#pdf-tools" className={activeSection === '#pdf-tools' ? 'active' : undefined} aria-current={activeSection === '#pdf-tools' ? 'page' : undefined}><FoldingLabel>PDF tools</FoldingLabel></Link>
+          <Link to="/#image-tools" className={activeSection === '#image-tools' ? 'active' : undefined} aria-current={activeSection === '#image-tools' ? 'page' : undefined}><FoldingLabel>Image tools</FoldingLabel></Link>
+          <Link to="/#about" className={activeSection === '#about' ? 'active' : undefined} aria-current={activeSection === '#about' ? 'page' : undefined}><FoldingLabel>About</FoldingLabel></Link>
         </div>
         {/* Right Actions */}
         <div className="nav-actions">
@@ -168,11 +177,11 @@ export default function Navbar() {
                   </div>
                   <Link to="/dashboard" className="dropdown-item" role="menuitem">
                     <LayoutDashboard style={{ width: 16, height: 16 }} />
-                    Dashboard
+                    <FoldingLabel>Dashboard</FoldingLabel>
                   </Link>
                   <Link to="/account" className="dropdown-item" role="menuitem">
                     <Settings style={{ width: 16, height: 16 }} />
-                    Account
+                    <FoldingLabel>Account</FoldingLabel>
                   </Link>
                   <button
                     type="button"
@@ -182,7 +191,7 @@ export default function Navbar() {
                     role="menuitem"
                   >
                     <LogOut style={{ width: 16, height: 16 }} />
-                    {loggingOut ? 'Signing out…' : 'Logout'}
+                    <FoldingLabel>{loggingOut ? 'Signing out…' : 'Logout'}</FoldingLabel>
                   </button>
                 </div>
               )}
@@ -190,10 +199,11 @@ export default function Navbar() {
           ) : (
             <div className="auth-buttons">
               <Link to="/signin" className="nav-btn-signin">
-                Sign in
+                <FoldingLabel>Sign in</FoldingLabel>
               </Link>
               <Link to="/signup" className="nav-btn-signup">
-                Get started
+                <FoldingLabel>Get started</FoldingLabel>
+                <ArrowRight className="nav-signup-arrow" size={14} aria-hidden="true" />
               </Link>
             </div>
           )}
