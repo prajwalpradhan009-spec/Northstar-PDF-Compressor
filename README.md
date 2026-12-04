@@ -1,22 +1,30 @@
 <h1 align="center">NORTHSTAR</h1>
 
 <h3 align="center">
-  Simplify Files. Maximize Efficiency.
+  Your files. Made simple.
 </h3>
 
 <p align="center">
-  Smart PDF and image tools in one powerful platform.
+  Merge PDFs, compress and resize images, and convert between popular formats.
+</p>
+
+<p align="center">
+  <a href="https://northstarpdf.is-a.software/"><strong>Open the live NorthStar app</strong></a>
 </p>
 
 <hr/>
 
 # NorthStar — PDF & Image Tools
 
-A glassmorphism web app for merging PDFs and compressing images, with real accounts,
-a usage dashboard, and a Node/Express + MongoDB backend. The image service uses private, expiring temporary files.
+A secure file workspace for PDF merging and image compression, resizing, and conversion.
+NorthStar includes account-based processing, a personal usage dashboard, and private,
+expiring image files. The live app is available at
+[northstarpdf.is-a.software](https://northstarpdf.is-a.software/).
+
+**Built with:** React 19, Vite, Node.js 22, Express, MongoDB, PDF-Lib, Sharp, and Oxipng.
 
 ```
-NORTHSTAR PDF COMPRASSOR
+NORTHSTAR
 ├── backend/      Express API, MongoDB, pdf-lib + Sharp
 └── frontend/     React 19 + Vite + React Router
 ```
@@ -26,8 +34,9 @@ NORTHSTAR PDF COMPRASSOR
 | Route               | What it does                                                                                                                  |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `/`                 | Landing page: hero, feature grid, how-it-works, FAQ                                                                           |
-| `/pdf-merge` (`/pdf-merger`) | **Account required.** Drag up to 20 PDFs, reorder them, merge, download                                                       |
-| `/image-compress` (`/image-compressor`) | Prepare images locally, then sign in to compress JPEG, PNG, WebP and AVIF, compare originals with outputs, and download images or a ZIP |
+| `/pdf-merge` (`/pdf-merger`) | **Account required.** Reorder and merge PDFs; the file limit is configurable (20 by default, 5 in the Render Blueprint) |
+| `/image-compress` (`/image-compressor`) | **Account required.** Compress and convert JPEG, PNG, WebP and AVIF; compare outputs and download files or a ZIP |
+| `/image-resize` | **Account required.** Resize by pixel dimensions or target file size, with optional aspect-ratio locking |
 | `/privacy`, `/terms`, `/help` | Public policy, support and file-handling information |
 | `/signin`           | Email + password sign-in                                                                                                      |
 | `/signup`           | Create an account (live validation, password strength meter)                                                                  |
@@ -37,9 +46,9 @@ NORTHSTAR PDF COMPRASSOR
 
 ### Accounts and sessions
 
-- **Both tools require an account.** The `/pdf-merger` and `/image-compressor` routes
-  redirect a signed-out visitor to `/signin`, and the API refuses the uploads with a
-  `401` — the server is the enforcement point, the route guard is just the explanation.
+- **File processing requires an account.** PDF merging and image upload, compression,
+  conversion, and resizing are protected by the API; route guards explain the requirement
+  but are not the enforcement layer.
 - **Sessions end when you reload the page.** A refresh always asks you to sign in again.
   This is deliberate: `AuthProvider` never restores a session from the cookie on boot and
   clears it instead, and since a full page load is the only thing that re-mounts the
@@ -80,7 +89,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 | `NODE_ENV`               | `development`                                 | `production` turns on Secure cookies   |
 | `MONGODB_URI`            | `mongodb://127.0.0.1:27017/northstar`         | Database connection                    |
 | `JWT_SECRET`             | —                                             | **Required.** 48+ random bytes         |
-| `FRONTEND_URL`           | —                                             | Frontend origin allowed by CORS        |
+| `FRONTEND_URL`           | —                                             | Public frontend origin allowed by CORS; set to `https://northstarpdf.is-a.software` in production |
 | `ALLOWED_ORIGINS`        | `http://localhost:5173,http://localhost:5000` | Additional CORS origins                |
 | `SESSION_MAX_AGE_DAYS`   | `7`                                           | Session lifetime                       |
 | `EMAIL_PROVIDER`         | `brevo`                                       | Transactional email provider          |
@@ -161,7 +170,7 @@ Set these values in Render (Blueprint prompts for the `sync: false` ones):
 | Variable               | Value                                                        |
 | ---------------------- | ------------------------------------------------------------ |
 | `MONGODB_URI`          | Atlas SRV connection string ending in `/northstar`           |
-| `FRONTEND_URL`         | Public HTTPS origin. Defaults to Render’s `RENDER_EXTERNAL_URL` when unset. |
+| `FRONTEND_URL`         | `https://northstarpdf.is-a.software` for the custom domain; otherwise Render’s `RENDER_EXTERNAL_URL` |
 | `EMAIL_PROVIDER`       | `brevo`                                                       |
 | `BREVO_API_KEY`        | Brevo API key (store as a Render secret)                      |
 | `EMAIL_FROM`           | Sender address on a Brevo-verified domain                     |
@@ -175,6 +184,11 @@ If email delivery fails, the server logs only a sanitized provider error and
 never claims successful submission. Account lookup responses remain generic to
 avoid account enumeration. Set email credentials only on the API service; never
 prefix them with `VITE_`.
+
+The live site uses the custom domain
+[`https://northstarpdf.is-a.software`](https://northstarpdf.is-a.software/).
+Attach the domain to the Render web service and set `FRONTEND_URL` to that exact
+HTTPS origin so CORS and authentication email links use the public address.
 
 The Blueprint accepts up to five images of 5 MB each and 16 megapixels per image.
 The browser reads these limits from the API. Each service instance runs one image
