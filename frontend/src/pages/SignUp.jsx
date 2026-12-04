@@ -82,7 +82,7 @@ export default function SignUp() {
   };
 
   return (
-    <AuthLayout surface="lavender" lines={['YOUR NEXT', 'CHAPTER.']}>
+    <AuthLayout surface="lavender" lines={['YOUR NEXT', 'CHAPTER.']} interactive>
         <div className="sky-auth-card sky-auth-card--wide">
 
 
