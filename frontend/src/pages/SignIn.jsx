@@ -18,7 +18,7 @@ export default function SignIn() {
   const requiredFor = location.state?.requiredFor;
 
   return (
-    <AuthLayout surface="ice" lines={['WELCOME', 'BACK.']} interactive>
+    <AuthLayout surface="ice" lines={['WELCOME', 'BACK.']}>
         <div className="sky-auth-card">
 
 
