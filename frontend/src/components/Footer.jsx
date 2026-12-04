@@ -1,29 +1,17 @@
 import Reveal from './Reveal';
 import { Link } from 'react-router-dom';
-import { useId } from 'react';
+
+const WORDMARK_LETTERS = 'NORTHSTAR'.split('');
 
 export default function Footer() {
   const year = new Date().getFullYear();
-  const glyphs = useId();
-  const glow = useId();
 
   return (
     <footer className="footer" data-surface="black">
       <Reveal variant="wordmark-mask" className="footer-wordmark" aria-hidden="true">
-        <svg data-pointer-area="" viewBox="0 0 1000 170" focusable="false">
-          <defs>
-            <text id={glyphs} x="0" y="153" textLength="1000" lengthAdjust="spacingAndGlyphs">NORTHSTAR</text>
-            <clipPath id={glyphs + '-clip'}><use href={'#' + glyphs}/></clipPath>
-            <radialGradient id={glow}>
-              <stop offset="0" stopColor="white"/><stop offset=".35" stopColor="white"/>
-              <stop offset=".72" stopColor="#ff895f" stopOpacity=".65"/><stop offset="1" stopColor="#ff531a" stopOpacity="0"/>
-            </radialGradient>
-          </defs>
-          <use className="wordmark-ink" href={'#' + glyphs}/>
-          <g clipPath={'url(#' + glyphs + '-clip)'}>
-            <circle className="wordmark-light" r="185" fill={'url(#' + glow + ')'}/>
-          </g>
-        </svg>
+        {WORDMARK_LETTERS.map((letter, index) => (
+          <span className="footer-wordmark-letter" key={`${letter}-${index}`}>{letter}</span>
+        ))}
       </Reveal>
       <div className="footer-inner">
         <div className="footer-brand">

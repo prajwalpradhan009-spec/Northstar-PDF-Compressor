@@ -160,8 +160,40 @@ body, body:has(.ic-page) { background: var(--white); color: var(--ink); font-fam
 
 .ed-cta .ed-action:hover .action-face { background:var(--white); }
 .footer { position:relative; width:100%; padding:clamp(52px,7vw,110px) var(--gutter) 1.2rem; color:var(--white); background:#080808; border:0; }
-.footer-wordmark { overflow:hidden; }
-.footer-wordmark svg { display:block; width:100%; height:auto; fill:var(--white); font:164px var(--display); }
+.footer-wordmark {
+  display:grid;
+  width:100%;
+  grid-template-columns:repeat(9,minmax(0,1fr));
+  align-items:end;
+  overflow:visible;
+  font-family:var(--display);
+  font-size:clamp(2rem,16.4vw,18rem);
+  font-weight:400;
+  line-height:.9;
+  user-select:none;
+}
+.footer-wordmark-letter {
+  display:block;
+  min-width:0;
+  color:#858585;
+  text-align:center;
+  transform:translateY(0) scale(1);
+  transform-origin:center bottom;
+  transition:color .18s ease-out;
+}
+@media (hover:hover) and (pointer:fine) {
+  .footer-wordmark-letter:hover {
+    color:#FF531A;
+    animation:footer-letter-jump .58s cubic-bezier(.22,1,.36,1) both;
+  }
+  .footer-wordmark-letter:hover + .footer-wordmark-letter,
+  .footer-wordmark-letter:has(+ .footer-wordmark-letter:hover) {
+    color:#FFFFFF;
+    animation:footer-letter-neighbor .48s cubic-bezier(.22,1,.36,1) both;
+  }
+  .footer-wordmark-letter:hover + .footer-wordmark-letter { animation-delay:.04s; }
+  .footer-wordmark-letter:has(+ .footer-wordmark-letter:hover) { animation-delay:.08s; }
+}
 .footer .footer-inner { width:100%; max-width:none; padding:2rem 0 .7rem; }
 .footer .footer-brand strong,.footer .footer-note,.footer .footer-link { color:var(--white); }
 .footer .footer-link:hover { color:var(--orange); }
@@ -202,12 +234,11 @@ html:has(.editorial-home) { scroll-behavior: auto; }
 }
 .feature-list .card-spotlight { background: radial-gradient(closest-side, rgb(255 255 255 / .8), transparent); }
 .is-stacking .card-spotlight { display: block; }
-.wordmark-light { opacity: 0; }
 .pointer-motion [data-travel] { transition: translate .22s ease-out; }
 .pointer-active [data-travel] { transition: none; }
 .card-spotlight { margin: -160px; }
-.wordmark-light, .card-spotlight { transition: opacity .22s; }
-.pointer-active .wordmark-light, .pointer-active .card-spotlight { opacity: 1; }
+.card-spotlight { transition: opacity .22s; }
+.pointer-active .card-spotlight { opacity: 1; }
 
 @media (min-width: 901px) {
   .ed-section { min-height: calc(100svh - var(--header-height)); padding-block: clamp(48px, 8vh, 110px); }

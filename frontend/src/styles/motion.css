@@ -55,8 +55,6 @@
 .engine-list svg { color: #b23810; }
 #image-tools .ed-action:is(:hover,:focus-visible) .action-face,
 #image-resizer .ed-action:is(:hover,:focus-visible) .action-face { background: var(--section-ink); color: white; }
-.footer-wordmark .wordmark-ink { fill: white; }
-.pointer-motion .wordmark-ink { fill: #777; }
 .faq-showcase .faq-a { transition: none; }
 @media (max-width: 900px), (hover: none), (pointer: coarse) {
   .ed-section, .ed-hero { min-height: auto; }
@@ -74,7 +72,7 @@
   .feature-list article > svg { transition: transform .22s; }
   .pointer-motion .feature-list article:hover > svg { transform: rotate(-3deg) translateY(-2px); }
 
-  body:not(:has(.editorial-home)) .footer-wordmark.is-in svg { animation: footer-rise .36s ease-out; }
+  body:not(:has(.editorial-home)) .footer-wordmark.is-in { animation: footer-rise .36s ease-out; }
   #main:is([data-route="/signin"],[data-route="/sign-in"]) .auth-form-panel > div,
   #main:is([data-route="/image-compress"],[data-route="/image-compressor"]) .ic-intro { animation: horizontal .28s ease-out; }
   #main:is([data-route="/signup"],[data-route="/sign-up"]) .auth-form-panel > div { animation: vertical .3s ease-out; }
@@ -84,6 +82,19 @@
 }
 @keyframes horizontal { from { transform: translateX(-18px); opacity: .35; } }
 @keyframes footer-rise { from { transform: translateY(14px); opacity: .35; } }
+@keyframes footer-letter-jump {
+  0%, 100% { transform:translateY(0) scale(1); }
+  18% { transform:translateY(3px) scaleX(1.1) scaleY(.82); }
+  42% { transform:translateY(-34px) scaleX(.94) scaleY(1.04); }
+  62% { transform:translateY(-25px) scaleX(1.02) scaleY(.98); }
+  80% { transform:translateY(-30px) scaleY(1.01); }
+}
+@keyframes footer-letter-neighbor {
+  0%, 100% { transform:translateY(0) scale(1); }
+  38% { transform:translateY(-9px) scaleX(1.03) scaleY(1.02); }
+  64% { transform:translateY(-6px) scaleX(.99) scaleY(.99); }
+  82% { transform:translateY(-8px) scale(1); }
+}
 @keyframes recede { to { transform: scale(.97); } }
 
 @supports (timeline-scope: --cover) and (animation-range: entry-crossing 0% entry-crossing 100%) {
@@ -237,7 +248,7 @@
       animation-range: entry 0% entry 100%;
     }
 
-    body:has(.editorial-home) .footer-wordmark svg {
+    body:has(.editorial-home) .footer-wordmark {
       animation: footer-wipe linear both;
       animation-timeline: view(block);
       animation-range: entry 0% entry 100%;
