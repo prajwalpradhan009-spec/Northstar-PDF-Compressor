@@ -270,6 +270,34 @@ export const pdfPro = {
   organize: (formData, signal) => postPdfBinary('/api/pdf/organize', formData, 'organized.pdf', signal),
 };
 
+export async function generateAi(tool, form, signal, onPhase) {
+  const response = await fetch(buildUrl('/api/ai/' + tool), {
+    method: 'POST', credentials: 'include', signal, body: form,
+    headers: { Accept: 'application/x-ndjson', 'X-CSRF-Token': readCsrfToken() },
+  });
+  if (!response.ok) {
+    const data = await parse(response);
+    throw new ApiError(data?.error || 'Generation could not start.', { status: response.status, code: data?.code });
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = '';
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) throw new ApiError('The connection closed before the result arrived. Please retry.');
+      const lines = (pending + value).split('\n');
+      pending = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.error) throw new ApiError(event.error, { status: event.status });
+        if (event.result) return event;
+        if (event.phase) onPhase(event.phase);
+      }
+    }
+  } finally { reader.releaseLock(); }
+}
+
 /* ------------------------------------------------------------------ *
  * Subscription & Admin
  * ------------------------------------------------------------------ */

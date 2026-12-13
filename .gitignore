@@ -30,6 +30,7 @@ uploads/
 tmp/
 temp/
 backend/tmp/
+backend/.ai-ready.json*
 
 # Editor & OS noise
 .vscode/

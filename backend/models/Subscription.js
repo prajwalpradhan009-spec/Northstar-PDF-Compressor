@@ -69,6 +69,8 @@ const subscriptionSchema = new mongoose.Schema(
     grantedByEmail: { type: String, default: null },
     grantReason: { type: String, default: '' },
     dailyProOpsCount: { type: Number, default: 0 },
+    dailyAiDate: { type: String, default: '' },
+    dailyAiCount: { type: Number, default: 0 },
     dailyProOpsDate: { type: String, default: '' }, // YYYY-MM-DD UTC
     razorpay: {
       customerId: { type: String, default: null },

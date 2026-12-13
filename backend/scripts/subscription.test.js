@@ -260,10 +260,11 @@ describe('NorthStar Free + Pro Subscription & Feature Locking System', () => {
     assert.equal(adv.status, 403);
     assert.equal(adv.data.code, 'PRO_REQUIRED');
 
-    // Unimplemented AI endpoint cannot be accessed
-    const ai = await freeClient.request('/api/ai/summarize', { method: 'POST', body: {} });
-    assert.equal(ai.status, 501);
-    assert.equal(ai.data.code, 'FEATURE_COMING_SOON');
+    for (const tool of ['summarize', 'notes', 'mcq', 'assistant']) {
+      const ai = await freeClient.request('/api/ai/' + tool, { method: 'POST', body: {} });
+      assert.equal(ai.status, 403);
+      assert.equal(ai.data.code, 'PRO_REQUIRED');
+    }
 
     // Admin endpoint blocked for non-admin
     const adminAttempt = await freeClient.request('/api/admin/users');
@@ -340,6 +341,76 @@ describe('NorthStar Free + Pro Subscription & Feature Locking System', () => {
     assert.equal(hist.status, 200);
     assert.ok(hist.data.history.some((h) => h.action === 'ADMIN_GRANTED'));
     assert.ok(hist.data.history.some((h) => h.action === 'ADMIN_EXTENDED'));
+  });
+
+  it('keeps the remaining AI assistant on the roadmap for Pro accounts', async () => {
+    const res = await freeClient.request('/api/ai/assistant', { method: 'POST', body: {} });
+    assert.equal(res.status, 501);
+    assert.equal(res.data.code, 'FEATURE_COMING_SOON');
+  });
+
+  it('reserves the last AI request once and resets usage on the next UTC day', async () => {
+    const { reserveGeneration } = require('../lib/aiQuota');
+    const { ai } = require('../config/env');
+    const sub = await devStore.getSubscriptionByUserId(freeUser._id);
+    const before = { aiDate: sub.dailyAiDate, aiCount: sub.dailyAiCount, proDate: sub.dailyProOpsDate, proCount: sub.dailyProOpsCount };
+    try {
+      sub.dailyAiDate = new Date().toISOString().slice(0, 10);
+      sub.dailyAiCount = ai.dailyRequests - 1;
+      const requests = await Promise.allSettled([1, 2].map(() => reserveGeneration(freeUser._id, 1000)));
+      assert.equal(requests.filter(r => r.status === 'fulfilled').length, 1);
+      assert.equal(requests.find(r => r.status === 'rejected').reason.status, 429);
+      sub.dailyAiDate = '2000-01-01';
+      await reserveGeneration(freeUser._id, 1000);
+      assert.equal(sub.dailyAiCount, 1);
+    } finally {
+      Object.assign(sub, { dailyAiDate: before.aiDate, dailyAiCount: before.aiCount, dailyProOpsDate: before.proDate, dailyProOpsCount: before.proCount });
+    }
+  });
+
+  it('runs every AI mode through authenticated PDF uploads and streams verified output', {
+    skip: process.env.AI_LIVE_TESTS !== '1',
+  }, async () => {
+    const catalog = (await freeClient.request('/api/subscription/catalog')).data;
+    const aiTools = catalog.plans.PRO.features.filter(f => f.category === 'ai' && f.enabled);
+    assert.equal(aiTools.length, 3, 'Run verify:ai with the configured provider first');
+    const doc = await PDFDocument.create();
+    doc.addPage().drawText('The Bay Line tram carries 48 passengers.\nIt runs on electricity and stops at Beacon Pier.\nA bell signals each departure.', { x: 40, y: 650, size: 14 });
+    const bytes = await doc.save();
+    const formWith = bytes => {
+      const form = new FormData();
+      form.append('files', new Blob([bytes], { type: 'application/pdf' }), 'source.pdf');
+      return form;
+    };
+    for (const feature of aiTools) {
+      const res = await freeClient.request(feature.apiPath, { method: 'POST', body: formWith('invalid') });
+      assert.equal(res.status, 415);
+    }
+    const blank = await PDFDocument.create();
+    blank.addPage();
+    const empty = await freeClient.request('/api/ai/notes', { method: 'POST', body: formWith(await blank.save()) });
+    assert.equal(empty.status, 422);
+    for (const [tool, choices] of Object.entries({ summarize: ['concise', 'detailed', 'executive'], notes: [''], mcq: ['easy', 'medium', 'hard'] })) {
+      for (const choice of choices) {
+        const form = formWith(bytes);
+        if (choice) form.append(tool === 'mcq' ? 'difficulty' : 'style', choice);
+        const res = await freeClient.request('/api/ai/' + tool, { method: 'POST', body: form, headers: { accept: 'application/x-ndjson' } });
+        assert.equal(res.status, 200);
+        const events = res.data.toString().trim().split('\n').map(line => JSON.parse(line));
+        assert.deepEqual(events.slice(0, 2).map(e => e.phase), ['reading', 'generating']);
+        const last = events.at(-1);
+        assert.ok(last.result, last.error);
+        assert.match(JSON.stringify(last.result), /tram|Beacon Pier|Bay Line/i);
+        if (tool === 'mcq') {
+          assert.equal(last.result.questions.length, 3);
+          for (const q of last.result.questions) {
+            assert.equal(new Set(q.options).size, 4);
+            assert.ok(q.options['ABCD'.indexOf(q.answer)] && q.explanation);
+          }
+        }
+        console.log('Authenticated PDF generation passed:', tool, choice);
+      }
+    }
   });
 
   it('revokes access when Pro subscription expires or is cancelled', async () => {

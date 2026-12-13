@@ -8,6 +8,7 @@ const CONTENT = {
     intro: 'How NorthStar handles files and account information.',
     sections: [
       ['File handling', 'Uploads are processed for the requested job and inputs are not kept as permanent file storage. Temporary outputs expire and should be downloaded promptly.'],
+      ['AI document tools', 'When you generate a summary, study notes or a quiz, NorthStar sends extracted PDF text to its configured AI provider. The result is available in your browser for copying or downloading.'],
       ['Account data', 'We store only account details and minimal job metadata needed to provide the service. We do not use file contents for advertising or training.'],
       ['Account deletion', 'Use Account in the profile menu to delete your account and associated activity.'],
     ],

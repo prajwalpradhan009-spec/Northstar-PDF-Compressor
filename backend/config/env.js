@@ -250,6 +250,16 @@ const config = Object.freeze({
   rootDir: ROOT_DIR,
   publicDir: path.join(ROOT_DIR, 'public'),
   envFile,
+  ai: {
+    baseUrl: readString('OLLAMA_BASE_URL', isProduction ? '' : 'http://127.0.0.1:11434'),
+    model: readString('OLLAMA_MODEL', 'llama3.2:3b'),
+    apiKey: readString('OLLAMA_API_KEY'),
+    inputTokens: Math.max(1024, Math.min(24576, Math.floor(readNumber('AI_MAX_INPUT_TOKENS', 8192)))),
+    outputTokens: Math.min(4096, Math.max(128, Math.floor(readNumber('AI_MAX_OUTPUT_TOKENS', 1536)))),
+    dailyRequests: Math.max(1, Math.floor(readNumber('AI_DAILY_REQUESTS', 20))),
+    maxUploadMb: Math.min(10, pdfMaxUploadMb),
+    timeoutMs: 1000 * Math.min(300, readNumber('AI_TIMEOUT_SECONDS', 150)),
+  },
 
   mongo: { uri: mongoUri },
   auth: {

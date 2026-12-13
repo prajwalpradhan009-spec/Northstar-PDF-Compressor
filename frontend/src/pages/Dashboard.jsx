@@ -43,7 +43,7 @@ export default function Dashboard() {
   const [loggingOut, setLoggingOut] = useState(false);
   const pageRef = useRef(null);
 
-  const activeProTools = proFeatures.filter((f) => f.implemented);
+  const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
   const roadmapTools = proFeatures.filter((f) => !f.implemented);
 
   useProScrollAnimations(pageRef, [loading, activeProTools.length]);
@@ -230,8 +230,8 @@ export default function Dashboard() {
               </h2>
               <p style={{ margin: '4px 0 0', fontSize: '0.9rem', color: 'var(--saas-body)' }}>
                 {isPro
-                  ? 'All eight active Pro tools are unlocked on your account.'
-                  : 'Advanced PDF & bulk image tools require an active NorthStar Pro subscription.'}
+                  ? 'Your subscription includes the tools below.'
+                  : 'Unlock these tools with an active NorthStar Pro subscription.'}
               </p>
             </div>
             {!isPro && (

@@ -17,6 +17,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Account = lazy(() => import('./pages/Account'));
 const Pricing = lazy(() => import('./pages/Pricing'));
 const ProTools = lazy(() => import('./pages/ProTools'));
+const AiTool = lazy(() => import('./pages/AiTool'));
 const AdminSubscriptions = lazy(() => import('./pages/AdminSubscriptions'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const InfoPage = lazy(() => import('./pages/InfoPage'));
@@ -69,6 +70,9 @@ export default function App() {
           <Route path="/account" element={<Account />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/pro-tools" element={<ProTools />} />
+          {['summarize', 'notes', 'mcq'].map(tool => (
+            <Route key={tool} path={'/pro-tools/' + tool} element={<AiTool key={tool} tool={tool} />} />
+          ))}
           <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
           <Route path="/privacy" element={<InfoPage kind="privacy" />} />
           <Route path="/terms" element={<InfoPage kind="terms" />} />

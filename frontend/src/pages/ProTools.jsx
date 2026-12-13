@@ -69,8 +69,8 @@ export default function ProTools() {
     document.title = 'Pro Studio — NorthStar';
   }, []);
 
-  const activeProTools = proFeatures.filter((f) => f.implemented);
-  const studioCards = activeProTools.length > 0 ? activeProTools : INLINE_PDF_TOOLS;
+  const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
+  const studioCards = proFeatures.length ? activeProTools : INLINE_PDF_TOOLS;
   const roadmapTools = proFeatures.filter((f) => !f.implemented);
 
   useProScrollAnimations(pageRef, [authLoading, studioCards.length, roadmapTools.length]);
@@ -182,7 +182,7 @@ export default function ProTools() {
           NorthStar Pro Studio
         </h1>
         <p className="page-sub" style={{ color: 'var(--saas-body)' }}>
-          Eight production-ready Pro PDF, bulk image, and priority tools built for high-volume workflows.
+          Choose a tool to start working with your documents and images.
         </p>
       </div>
 

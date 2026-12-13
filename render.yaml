@@ -26,6 +26,7 @@ services:
       npm ci --include=optional --prefix backend
       && npm run test:email --prefix backend
       && npm run test:image --prefix backend
+      && npm run verify:ai --prefix backend -- --if-configured
       && npm ci --include=dev --prefix frontend
       && npm run build --prefix frontend
     startCommand: npm start --prefix backend

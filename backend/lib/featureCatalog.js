@@ -7,6 +7,11 @@
  *  - Frontend /api/subscription/catalog & /api/auth/me responses
  */
 
+const aiVerified = require('./aiRelease').isVerified();
+const aiAvailability = {
+  implemented: aiVerified, enabled: aiVerified, status: aiVerified ? 'active' : 'coming_soon',
+};
+
 const SUBSCRIPTION_STATES = Object.freeze({
   FREE: 'FREE',
   PRO_ACTIVE: 'PRO_ACTIVE',
@@ -335,39 +340,33 @@ const DEFAULT_PRO_FEATURES = Object.freeze([
     name: 'AI Summarization',
     category: 'ai',
     tier: 'PRO',
-    implemented: false,
-    enabled: false,
-    status: 'coming_soon',
-    route: null,
+    ...aiAvailability,
+    route: aiAvailability.enabled ? '/pro-tools/summarize' : null,
     apiPath: '/api/ai/summarize',
-    description: 'Generate executive summaries of long PDFs in seconds.',
-    benefits: ['Concise key takeaways', 'Adjustable summary length'],
+    description: 'Generate concise, detailed or executive summaries of PDF text.',
+    benefits: ['Three summary styles', 'Key takeaways'],
   },
   {
     key: 'ai_notes',
     name: 'AI Notes',
     category: 'ai',
     tier: 'PRO',
-    implemented: false,
-    enabled: false,
-    status: 'coming_soon',
-    route: null,
+    ...aiAvailability,
+    route: aiAvailability.enabled ? '/pro-tools/notes' : null,
     apiPath: '/api/ai/notes',
-    description: 'Turn dense PDFs into structured study and meeting notes.',
-    benefits: ['Bullet-point & outline formatting', 'Action-item extraction'],
+    description: 'Turn a PDF into study notes with headings, key concepts and definitions.',
+    benefits: ['Organized study outlines', 'Definitions in context'],
   },
   {
     key: 'ai_mcq_generator',
     name: 'AI MCQ Generator',
     category: 'ai',
     tier: 'PRO',
-    implemented: false,
-    enabled: false,
-    status: 'coming_soon',
-    route: null,
+    ...aiAvailability,
+    route: aiAvailability.enabled ? '/pro-tools/mcq' : null,
     apiPath: '/api/ai/mcq',
-    description: 'Create practice multiple-choice quizzes from any PDF chapter.',
-    benefits: ['Auto-generated answer keys', 'Difficulty & topic controls'],
+    description: 'Create a three-question practice quiz from your PDF.',
+    benefits: ['Four options and explained answers', 'Three difficulty levels'],
   },
 ]);
 

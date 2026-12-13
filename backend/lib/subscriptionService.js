@@ -173,7 +173,9 @@ async function getEffectiveCatalog() {
   const overrides = cfg?.featureOverrides || {};
 
   const proFeatures = DEFAULT_PRO_FEATURES.map((feat) => {
-    const ov = overrides[feat.key] || {};
+    const stored = overrides[feat.key] || {};
+    // Older plan records persisted the roadmap defaults before these tools shipped.
+    const ov = feat.category === 'ai' && feat.implemented && stored.status === 'coming_soon' ? {} : stored;
     const implemented = feat.implemented;
     // Unfinished tools can never be marked operational.
     const status = implemented ? (ov.status === 'disabled' ? 'disabled' : feat.status) : 'coming_soon';
@@ -286,8 +288,18 @@ async function checkFeatureEntitlement(userId, featureKey) {
 }
 
 async function recordProUsage(userId) {
-  const sub = await getOrCreateSubscription(userId);
   const today = todayUtcKey();
+  if (db.isConnected()) {
+    // Other Pro jobs share this counter with atomic AI reservations.
+    await Subscription.updateOne({ user: userId }, [{ $set: {
+      dailyProOpsDate: today,
+      dailyProOpsCount: { $cond: [
+        { $eq: ['$dailyProOpsDate', today] }, { $add: [{ $ifNull: ['$dailyProOpsCount', 0] }, 1] }, 1,
+      ] },
+    } }]);
+    return;
+  }
+  const sub = await getOrCreateSubscription(userId);
   if (sub.dailyProOpsDate !== today) {
     sub.dailyProOpsDate = today;
     sub.dailyProOpsCount = 1;

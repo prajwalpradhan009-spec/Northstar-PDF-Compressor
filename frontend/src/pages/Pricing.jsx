@@ -8,6 +8,8 @@ import { formatDate } from '../lib/format';
 import { useProScrollAnimations } from '../lib/proMotion';
 import { ArrowRight, CheckCircle2, Crown, Lock, ShieldCheck } from '../components/icons';
 import { PlanBadge, UpcomingRoadmapSection } from '../components/SubscriptionBadges';
+import { getProFeatureIcon } from '../components/ProStudioIcons';
+import '../styles/ai-studio.css';
 
 export default function Pricing() {
   const { isAuthenticated } = useAuth();
@@ -25,7 +27,7 @@ export default function Pricing() {
   const proAnnual = catalog?.plans?.PRO?.priceAnnualInr ?? 999;
   const gatewayEnabled = Boolean(catalog?.paymentGateway?.enabled);
 
-  const activeProTools = proFeatures.filter((f) => f.implemented);
+  const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
   const roadmapTools = proFeatures.filter((f) => !f.implemented);
 
   useProScrollAnimations(pageRef, [activeProTools.length, roadmapTools.length]);
@@ -143,12 +145,15 @@ export default function Pricing() {
           </div>
 
           <ul className="ns-upgrade-benefits">
-            {activeProTools.map((f) => (
-              <li key={f.key}>
-                <CheckCircle2 size={16} style={{ color: 'var(--saas-blue)', flexShrink: 0 }} />
-                <span><strong style={{ color: 'var(--saas-heading)' }}>{f.name}</strong></span>
-              </li>
-            ))}
+            {activeProTools.map((f) => {
+              const Icon = f.category === 'ai' ? getProFeatureIcon(f.key) : CheckCircle2;
+              return (
+                <li key={f.key}>
+                  <Icon size={16} style={{ color: 'var(--saas-blue)', flexShrink: 0 }} />
+                  <span><strong style={{ color: 'var(--saas-heading)' }}>{f.name}</strong></span>
+                </li>
+              );
+            })}
           </ul>
 
           <div style={{ marginTop: 'auto', paddingTop: 12 }}>
@@ -198,7 +203,15 @@ export default function Pricing() {
         </div>
       </div>
 
-      {/* Roadmap / In-Development Tools (Deep Midnight Section) */}
+      {catalog && <section className="ns-plan-comparison" data-pro-section="" aria-labelledby="plan-comparison-title">
+        <h2 id="plan-comparison-title">Compare features</h2>
+        <table aria-labelledby="plan-comparison-title">
+          <thead><tr><th scope="col">Feature</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
+          <tbody>{[...freeFeatures, ...activeProTools].map(feature => <tr key={feature.key}>
+            <th scope="row">{feature.name}</th><td>{feature.tier === 'FREE' ? 'Included' : '—'}</td><td>Included</td>
+          </tr>)}</tbody>
+        </table>
+      </section>}
       <UpcomingRoadmapSection tools={roadmapTools} />
 
       <div data-pro-section="">

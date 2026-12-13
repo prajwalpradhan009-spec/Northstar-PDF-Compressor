@@ -656,6 +656,24 @@ npm start --prefix backend
 Use the existing `render.yaml` Blueprint to preserve
 the production build configuration and codec tests.
 
+### Pro AI document tools
+
+Summarization, study notes and three-question quizzes use a server-side Ollama model with structured output support. PDF.js extracts selectable text. Image-only PDFs need a text layer first. Mixed PDFs report how many pages lacked readable text.
+
+For local development, start Ollama with the `llama3.2:3b` model installed. For Render, set `OLLAMA_BASE_URL` to a reachable HTTPS Ollama server behind bearer authentication, set `OLLAMA_API_KEY` as a backend secret, and set `OLLAMA_MODEL` to the installed model name. Loopback connections support HTTP. The provider needs a context window at least as large as the configured input and output budgets combined.
+
+Run the release check from the repository root before starting or restarting the backend.
+
+```sh
+npm run verify:ai --prefix backend
+```
+
+The check creates a two-page PDF and verifies real outputs from all three tools. A successful run writes a deployment-local verification record. The catalog checks that record against the provider URL, model, token budgets and generation code at startup. The Render Blueprint runs the check during builds with a configured provider. Without a verified provider, the tools appear in Coming Soon.
+
+Each account gets 20 generation attempts per UTC day by default. Set `AI_DAILY_REQUESTS`, `AI_MAX_INPUT_TOKENS`, `AI_MAX_OUTPUT_TOKENS` and `AI_TIMEOUT_SECONDS` to adjust the defaults of 20, 8192, 1536 and 150. A dispatched attempt counts toward both the AI and Pro daily limits, including retries after provider errors. Upload and input validation happen before quota reservation. The input check uses a conservative UTF-8 byte bound and includes prompt overhead. Oversized documents return an error so the user can select a shorter excerpt.
+
+To exercise every summary style and quiz difficulty through the authenticated upload endpoints, set `AI_LIVE_TESTS=1` and run `npm run test:subscription --prefix backend`. This suite uses isolated test accounts.
+
 ### Custom Domain
 
 ```text
