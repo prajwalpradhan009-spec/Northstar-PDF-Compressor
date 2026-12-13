@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Reveal from '../components/Reveal';
 import { Loader } from '../components/Loader';
@@ -7,11 +7,12 @@ import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { auth as authApi } from '../lib/api';
 import { formatBytes, formatDate, relativeTime } from '../lib/format';
+import { useProScrollAnimations } from '../lib/proMotion';
 import SignInPrompt from '../components/SignInPrompt';
-import { PlanBadge, ProToolCard, SubscriptionStatusBanner } from '../components/SubscriptionBadges';
+import { PlanBadge, ProToolCard, SubscriptionStatusBanner, UpcomingRoadmapSection } from '../components/SubscriptionBadges';
 import {
-  Archive, Clock, Crown, FileImage, FileText, Layers, LogOut, RotateCw,
-  Scissors, Settings as SettingsIcon, ShieldCheck, Sliders, Sparkle, Zap,
+  Archive, Clock, Crown, FileImage, FileText, Layers, LogOut,
+  Settings as SettingsIcon, ShieldCheck, Sparkle, Zap,
 } from '../components/icons';
 
 const TOOLS = [
@@ -40,6 +41,12 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
+  const pageRef = useRef(null);
+
+  const activeProTools = proFeatures.filter((f) => f.implemented);
+  const roadmapTools = proFeatures.filter((f) => !f.implemented);
+
+  useProScrollAnimations(pageRef, [loading, activeProTools.length]);
 
   useEffect(() => {
     document.title = 'Dashboard — NorthStar';
@@ -116,7 +123,7 @@ export default function Dashboard() {
   const recent = data?.recent ?? [];
 
   return (
-    <div data-surface="silver" className="account-workspace page page--top">
+    <div ref={pageRef} data-surface="silver" className="ns-saas-page account-workspace page page--top">
       <Reveal className="dash-head">
         <div>
           <p className="eyebrow">Dashboard</p>
@@ -211,41 +218,38 @@ export default function Dashboard() {
       </div>
 
       {/* ---------------- Pro Tools & Capabilities ---------------- */}
-      {proFeatures.length > 0 && (
-        <Reveal className="mb-14" delay={60}>
-          <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+      {activeProTools.length > 0 && (
+        <section className="mb-14" data-pro-section="" aria-labelledby="dash-pro-heading">
+          <div className="row-between" style={{ marginBottom: 18, flexWrap: 'wrap', gap: 12 }}>
             <div>
-              <h2 className="section-title" style={{ fontSize: '1.35rem', marginBottom: 4 }}>
+              <div className="row" style={{ gap: 8, marginBottom: 6 }}>
+                <span className="ns-premium-pill"><Crown size={11} /> Pro Studio</span>
+              </div>
+              <h2 id="dash-pro-heading" data-pro-reveal="heading" className="section-title" style={{ fontSize: '1.55rem', margin: 0, fontWeight: 800 }}>
                 Pro Studio Tools
               </h2>
-              <p className="text-soft text-sm" style={{ margin: 0 }}>
+              <p style={{ margin: '4px 0 0', fontSize: '0.9rem', color: 'var(--saas-body)' }}>
                 {isPro
-                  ? 'All active Pro tools are unlocked on your account.'
+                  ? 'All eight active Pro tools are unlocked on your account.'
                   : 'Advanced PDF & bulk image tools require an active NorthStar Pro subscription.'}
               </p>
             </div>
             {!isPro && (
-              <Link to="/pricing" className="ns-btn-pro ns-btn-pro--sm">
+              <Link to="/pricing" className="ns-btn-pro ns-btn-pro--sm" data-magnetic="">
                 <Crown size={13} /> View Pro Pricing
               </Link>
             )}
           </div>
-          <div className="ns-tools-grid" style={{ marginBottom: 'var(--gap)' }}>
-            {proFeatures.map((feat) => {
-              const Icon = feat.key === 'pdf_split'
-                ? Scissors
-                : feat.key === 'pdf_rotate'
-                  ? RotateCw
-                  : feat.key.startsWith('pdf_')
-                    ? FileText
-                    : feat.key.includes('image')
-                      ? Sliders
-                      : Sparkle;
-              return <ProToolCard key={feat.key} feature={feat} icon={Icon} />;
-            })}
+          <div className="ns-pro-grid" data-pro-grid="" style={{ marginBottom: 'var(--gap)' }}>
+            {activeProTools.map((feat) => (
+              <ProToolCard key={feat.key} feature={feat} />
+            ))}
           </div>
-        </Reveal>
+        </section>
       )}
+
+      {/* ---------------- Upcoming Roadmap ---------------- */}
+      <UpcomingRoadmapSection tools={roadmapTools} />
 
       {/* ---------------- Recent activity ---------------- */}
       <Reveal className="glass-panel" delay={80}>

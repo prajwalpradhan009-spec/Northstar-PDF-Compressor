@@ -37,8 +37,8 @@ router.get('/catalog', readLimiter, async (req, res, next) => {
         },
         PRO: {
           name: 'Pro',
-          priceMonthlyInr: 299,
-          priceAnnualInr: 2499,
+          priceMonthlyInr: 99,
+          priceAnnualInr: 999,
           limits: catalog.limits.PRO,
           features: catalog.proFeatures,
         },

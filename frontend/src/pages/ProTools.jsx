@@ -1,47 +1,46 @@
-import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import Reveal from '../components/Reveal';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader } from '../components/Loader';
-import { PlanBadge, SubscriptionStatusBanner } from '../components/SubscriptionBadges';
+import { PlanBadge, SubscriptionStatusBanner, UpcomingRoadmapSection } from '../components/SubscriptionBadges';
+import { getProFeatureIcon } from '../components/ProStudioIcons';
 import { useAuth } from '../context/AuthContext';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { pdfPro } from '../lib/api';
 import { downloadBlob, formatBytes } from '../lib/format';
-import {
-  Crown, Download, FileText, Layers, Lock, RotateCw, Scissors, Sliders, Upload,
-} from '../components/icons';
+import { useCardPointerFx, useProScrollAnimations } from '../lib/proMotion';
+import { ArrowRight, Crown, Download, Lock, Upload } from '../components/icons';
 
-const PRO_PDF_TOOLS = [
+const INLINE_PDF_TOOLS = [
   {
     key: 'pdf_compress_pro',
-    title: 'Advanced PDF Compression',
-    icon: Sliders,
-    desc: 'Compact PDF object streams and strip redundant metadata.',
+    name: 'Advanced PDF Compression',
+    category: 'pdf',
+    description: 'Structural PDF optimization with object-stream compaction and metadata stripping.',
   },
   {
     key: 'pdf_split',
-    title: 'PDF Split',
-    icon: Scissors,
-    desc: 'Split a PDF into individual pages or custom page ranges (ZIP).',
+    name: 'PDF Split',
+    category: 'pdf',
+    description: 'Split a PDF into individual pages or custom page ranges delivered as a ZIP.',
   },
   {
     key: 'pdf_organize',
-    title: 'PDF Organize',
-    icon: Layers,
-    desc: 'Reorder, duplicate, or remove pages in any sequence.',
+    name: 'PDF Organize',
+    category: 'pdf',
+    description: 'Reorder, duplicate, or remove pages within a PDF document.',
   },
   {
     key: 'pdf_rotate',
-    title: 'PDF Rotate',
-    icon: RotateCw,
-    desc: 'Rotate all or selected pages by 90°, 180°, or 270°.',
+    name: 'PDF Rotate',
+    category: 'pdf',
+    description: 'Rotate all pages or selected pages by 90°, 180°, or 270°.',
   },
   {
     key: 'pdf_extract',
-    title: 'PDF Extract Pages',
-    icon: FileText,
-    desc: 'Extract specific pages or ranges into a standalone PDF.',
+    name: 'PDF Extract Pages',
+    category: 'pdf',
+    description: 'Extract specific pages or ranges into a clean, standalone PDF.',
   },
 ];
 
@@ -49,11 +48,14 @@ export default function ProTools() {
   const { isAuthenticated, isVerified, loading: authLoading } = useAuth();
   const { isPro, proFeatures, openUpgradeModal } = useSubscription();
   const { success, error } = useToast();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const pageRef = useRef(null);
+  const pointerFx = useCardPointerFx();
 
   const initialKey = searchParams.get('tool') || 'pdf_compress_pro';
   const [activeKey, setActiveKey] = useState(
-    PRO_PDF_TOOLS.some((t) => t.key === initialKey) ? initialKey : 'pdf_compress_pro',
+    INLINE_PDF_TOOLS.some((t) => t.key === initialKey) ? initialKey : 'pdf_compress_pro',
   );
   const [file, setFile] = useState(null);
   const [ranges, setRanges] = useState('');
@@ -64,18 +66,31 @@ export default function ProTools() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    document.title = 'Pro PDF Studio — NorthStar';
+    document.title = 'Pro Studio — NorthStar';
   }, []);
 
-  const activeTool = PRO_PDF_TOOLS.find((t) => t.key === activeKey) || PRO_PDF_TOOLS[0];
+  const activeProTools = proFeatures.filter((f) => f.implemented);
+  const studioCards = activeProTools.length > 0 ? activeProTools : INLINE_PDF_TOOLS;
+  const roadmapTools = proFeatures.filter((f) => !f.implemented);
+
+  useProScrollAnimations(pageRef, [authLoading, studioCards.length, roadmapTools.length]);
+
+  const activeTool = INLINE_PDF_TOOLS.find((t) => t.key === activeKey) || INLINE_PDF_TOOLS[0];
   const catalogMeta = proFeatures.find((f) => f.key === activeKey);
 
-  const selectTool = (key) => {
-    setActiveKey(key);
-    setSearchParams({ tool: key });
+  const handleCardAction = (feat) => {
     if (!isPro) {
-      const feat = proFeatures.find((f) => f.key === key) || PRO_PDF_TOOLS.find((t) => t.key === key);
       openUpgradeModal(feat);
+      return;
+    }
+    if (INLINE_PDF_TOOLS.some((t) => t.key === feat.key)) {
+      setActiveKey(feat.key);
+      setSearchParams({ tool: feat.key });
+      document.getElementById('pro-pdf-workbench')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (feat.route) {
+      navigate(feat.route);
     }
   };
 
@@ -137,7 +152,7 @@ export default function ProTools() {
       }
 
       downloadBlob(res.blob, res.name);
-      success(`Completed ${activeTool.title}: ${res.name}`);
+      success(`Completed ${activeTool.name}: ${res.name}`);
     } catch (err) {
       if (err?.status === 403 && ['PRO_REQUIRED', 'PRO_EXPIRED', 'PRO_PENDING', 'PRO_CANCELLED'].includes(err?.code)) {
         openUpgradeModal(catalogMeta || activeTool);
@@ -150,70 +165,127 @@ export default function ProTools() {
 
   if (authLoading) {
     return (
-      <div data-surface="silver" className="account-workspace page page--top center" style={{ paddingTop: '22vh' }}>
+      <div data-surface="silver" className="ns-saas-page account-workspace page page--top center" style={{ paddingTop: '22vh' }}>
         <Loader text="Loading Pro Studio…" size="lg" />
       </div>
     );
   }
 
   return (
-    <div data-surface="silver" className="account-workspace page page--top">
-      <Reveal className="page-head">
+    <div ref={pageRef} data-surface="silver" className="ns-saas-page account-workspace page page--top">
+      <div className="page-head" data-pro-section="">
         <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <span className="ns-premium-pill"><Crown size={12} /> Pro Studio</span>
           {isAuthenticated && <PlanBadge subscription={{ status: isPro ? 'PRO_ACTIVE' : 'FREE', isPro }} />}
         </div>
-        <h1 className="page-title" style={{ marginTop: 10 }}>Pro PDF Studio</h1>
-        <p className="page-sub">
-          Advanced PDF optimization, splitting, rotation, page extraction, and organization.
+        <h1 className="page-title" data-pro-reveal="heading" style={{ marginTop: 12 }}>
+          NorthStar Pro Studio
+        </h1>
+        <p className="page-sub" style={{ color: 'var(--saas-body)' }}>
+          Eight production-ready Pro PDF, bulk image, and priority tools built for high-volume workflows.
         </p>
-      </Reveal>
+      </div>
 
       {isAuthenticated && <SubscriptionStatusBanner />}
 
-      <div className="ns-tools-grid" style={{ marginBottom: 24 }}>
-        {PRO_PDF_TOOLS.map((tool) => {
-          const Icon = tool.icon;
-          const selected = tool.key === activeKey;
+      <div className="ns-pro-grid" data-pro-grid="" style={{ marginBottom: 28 }}>
+        {studioCards.map((tool) => {
+          const Icon = getProFeatureIcon(tool.key);
+          const isPdfInline = INLINE_PDF_TOOLS.some((t) => t.key === tool.key);
+          const selected = isPdfInline && tool.key === activeKey;
+
           return (
-            <button
+            <article
               key={tool.key}
-              type="button"
-              onClick={() => selectTool(tool.key)}
-              className={`ns-pro-card ${!isPro ? 'ns-pro-card--locked' : ''}`}
-              style={{
-                cursor: 'pointer',
-                borderColor: selected ? '#1d4ed8' : undefined,
-                boxShadow: selected ? '0 0 0 2px rgba(29,78,216,0.22)' : undefined,
-              }}
+              className={`ns-pro-card ${selected ? 'ns-pro-card--selected' : ''}`}
+              data-pro-card=""
+              data-category={tool.category || 'pdf'}
+              {...pointerFx}
             >
-              <div>
+              <div className="ns-pro-card__body">
                 <div className="ns-pro-card__head">
-                  <span className="ns-pro-card__icon"><Icon size={18} /></span>
-                  {isPro ? (
-                    <span className="ns-plan-badge ns-plan-badge--pro"><Crown size={11} /> Pro</span>
-                  ) : (
-                    <span className="ns-lock-chip"><Lock size={11} /> Locked</span>
-                  )}
+                  <span className="ns-pro-card__icon" aria-hidden="true">
+                    <Icon size={24} />
+                  </span>
+                  <div className="ns-pro-card__badges">
+                    {isPro ? (
+                      <span className="ns-plan-badge ns-plan-badge--pro">
+                        <Crown size={11} /> Unlocked
+                      </span>
+                    ) : (
+                      <>
+                        <span className="ns-premium-pill"><Crown size={11} /> Pro</span>
+                        <span className="ns-lock-chip"><Lock size={11} /> Locked</span>
+                      </>
+                    )}
+                  </div>
                 </div>
-                <h3 className="ns-pro-card__title" style={{ marginTop: 10 }}>{tool.title}</h3>
-                <p className="ns-pro-card__desc">{tool.desc}</p>
+                <h3 className="ns-pro-card__title">{tool.name}</h3>
+                <p className="ns-pro-card__desc">{tool.description}</p>
               </div>
-            </button>
+
+              <div className="ns-pro-card__foot">
+                {isPro ? (
+                  <button
+                    type="button"
+                    className="ns-btn-pro ns-btn-pro--sm"
+                    style={{ width: '100%' }}
+                    data-magnetic=""
+                    onClick={() => handleCardAction(tool)}
+                  >
+                    {selected ? 'Active Below' : isPdfInline ? 'Select Tool' : 'Open Tool'}
+                    <ArrowRight size={14} />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="ns-btn-pro ns-btn-pro--sm"
+                      style={{ flex: 1 }}
+                      data-magnetic=""
+                      onClick={() => openUpgradeModal(tool)}
+                    >
+                      <Lock size={12} /> Upgrade to Pro
+                    </button>
+                    <button
+                      type="button"
+                      className="ns-btn-pro ns-btn-pro--outline ns-btn-pro--sm"
+                      onClick={() => openUpgradeModal(tool)}
+                    >
+                      Benefits
+                    </button>
+                  </>
+                )}
+              </div>
+            </article>
           );
         })}
       </div>
 
-      <Reveal className="glass-panel">
-        <div className="row-between" style={{ marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
+      {/* PDF Workbench */}
+      <section
+        id="pro-pdf-workbench"
+        className="glass-panel"
+        data-pro-section=""
+        style={{ background: '#FFFFFF', border: '1px solid var(--saas-border)', borderRadius: 18, padding: 28 }}
+      >
+        <div className="row-between" style={{ marginBottom: 18, flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <h2 style={{ margin: '0 0 4px', fontSize: '1.2rem' }}>{activeTool.title}</h2>
-            <p style={{ margin: 0, fontSize: '0.88rem', color: '#475569' }}>{activeTool.desc}</p>
+            <span className="ns-premium-pill" style={{ marginBottom: 8 }}>
+              <Crown size={11} /> PDF Workbench
+            </span>
+            <h2 style={{ margin: '0 0 4px', fontSize: '1.3rem', color: 'var(--saas-heading)' }}>
+              {activeTool.name}
+            </h2>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--saas-body)' }}>
+              {activeTool.description}
+            </p>
           </div>
           {!isPro && (
             <button
               type="button"
               className="ns-btn-pro ns-btn-pro--sm"
+              data-magnetic=""
               onClick={() => openUpgradeModal(catalogMeta || activeTool)}
             >
               <Lock size={12} /> Upgrade to Unlock
@@ -223,7 +295,7 @@ export default function ProTools() {
 
         <form onSubmit={handleRun} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label htmlFor="pro-pdf-file" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6 }}>
+            <label htmlFor="pro-pdf-file" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6, color: 'var(--saas-heading)' }}>
               Select PDF file
             </label>
             <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
@@ -235,7 +307,7 @@ export default function ProTools() {
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
               />
               {file && (
-                <span style={{ fontSize: '0.84rem', color: '#475569' }}>
+                <span style={{ fontSize: '0.84rem', color: 'var(--saas-body)' }}>
                   {file.name} ({formatBytes(file.size)})
                 </span>
               )}
@@ -243,7 +315,7 @@ export default function ProTools() {
           </div>
 
           {activeKey === 'pdf_compress_pro' && (
-            <label className="row" style={{ gap: 8, fontSize: '0.9rem' }}>
+            <label className="row" style={{ gap: 8, fontSize: '0.9rem', color: 'var(--saas-body)' }}>
               <input
                 type="checkbox"
                 checked={stripMetadata}
@@ -256,7 +328,7 @@ export default function ProTools() {
 
           {activeKey === 'pdf_split' && (
             <div>
-              <label htmlFor="pro-split-ranges" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6 }}>
+              <label htmlFor="pro-split-ranges" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6, color: 'var(--saas-heading)' }}>
                 Page ranges (optional — leave blank to split every page)
               </label>
               <input
@@ -273,7 +345,7 @@ export default function ProTools() {
           {activeKey === 'pdf_rotate' && (
             <div className="grid grid-2" style={{ gap: 14 }}>
               <div>
-                <label htmlFor="pro-rotate-angle" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6 }}>
+                <label htmlFor="pro-rotate-angle" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6, color: 'var(--saas-heading)' }}>
                   Rotation angle
                 </label>
                 <select
@@ -289,7 +361,7 @@ export default function ProTools() {
                 </select>
               </div>
               <div>
-                <label htmlFor="pro-rotate-pages" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6 }}>
+                <label htmlFor="pro-rotate-pages" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6, color: 'var(--saas-heading)' }}>
                   Pages (&quot;all&quot; or e.g. 1,3-4)
                 </label>
                 <input
@@ -305,7 +377,7 @@ export default function ProTools() {
 
           {activeKey === 'pdf_extract' && (
             <div>
-              <label htmlFor="pro-extract-pages" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6 }}>
+              <label htmlFor="pro-extract-pages" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6, color: 'var(--saas-heading)' }}>
                 Pages to extract (e.g. 1-3, 5)
               </label>
               <input
@@ -321,7 +393,7 @@ export default function ProTools() {
 
           {activeKey === 'pdf_organize' && (
             <div>
-              <label htmlFor="pro-organize-order" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6 }}>
+              <label htmlFor="pro-organize-order" style={{ display: 'block', fontWeight: 600, fontSize: '0.86rem', marginBottom: 6, color: 'var(--saas-heading)' }}>
                 New page order (comma-separated 1-based page numbers, e.g. 3,1,2)
               </label>
               <input
@@ -337,25 +409,29 @@ export default function ProTools() {
 
           <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
             {isPro ? (
-              <button type="submit" className="ns-btn-pro" disabled={busy}>
+              <button type="submit" className="ns-btn-pro" data-magnetic="" disabled={busy}>
                 {busy ? <Upload size={15} /> : <Download size={15} />}
-                {busy ? 'Processing…' : `Run ${activeTool.title}`}
+                {busy ? 'Processing…' : `Run ${activeTool.name}`}
               </button>
             ) : (
               <button
                 type="button"
                 className="ns-btn-pro"
+                data-magnetic=""
                 onClick={() => openUpgradeModal(catalogMeta || activeTool)}
               >
                 <Lock size={14} /> Unlock with NorthStar Pro
               </button>
             )}
-            <Link to="/pdf-merge" className="glass-button glass-button--ghost glass-button--sm">
+            <Link to="/pdf-merge" className="ns-btn-pro ns-btn-pro--outline ns-btn-pro--sm">
               Back to Free PDF Merger
             </Link>
           </div>
         </form>
-      </Reveal>
+      </section>
+
+      {/* Deep Midnight Upcoming Features Roadmap */}
+      <UpcomingRoadmapSection tools={roadmapTools} />
     </div>
   );
 }

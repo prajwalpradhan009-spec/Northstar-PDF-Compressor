@@ -1,16 +1,50 @@
 /* ==========================================================================
-   NORTHSTAR — SUBSCRIPTION, PREMIUM LOCKING & PRICING STYLES
-   Maintains clean white cards, crisp borders, and premium blue accents.
+   NORTHSTAR — ULTRA-MODERN SAAS PRO STUDIO, ROADMAP & PRICING SYSTEM
+   Sharp white cards, #F4F6FA canvas, #09090B headings, #334155 body,
+   #2458D3 primary actions, #EAA900 gold premium accents, #101820 roadmap.
    ========================================================================== */
 
 :root {
-  --pro-blue: #1d4ed8;
-  --pro-blue-hover: #1e40af;
-  --pro-blue-soft: #eff6ff;
-  --pro-blue-border: #bfdbfe;
-  --pro-blue-ink: #1e3a8a;
-  --pro-slate: #475569;
-  --pro-surface: #ffffff;
+  --saas-bg: #F4F6FA;
+  --saas-card: #FFFFFF;
+  --saas-heading: #09090B;
+  --saas-body: #334155;
+  --saas-muted: #475569;
+  --saas-border: #E2E8F0;
+  --saas-border-strong: #CBD5E1;
+
+  --saas-blue: #2458D3;
+  --saas-blue-hover: #1D4ED8;
+  --saas-blue-soft: #EFF6FF;
+  --saas-blue-border: #BFDBFE;
+
+  --saas-gold: #EAA900;
+  --saas-gold-bg: #FFFBEB;
+  --saas-gold-border: #FDE68A;
+  --saas-gold-ink: #7C5800;
+
+  --saas-midnight: #101820;
+  --saas-midnight-card: #16222E;
+  --saas-midnight-border: #263647;
+  --saas-midnight-text: #CBD5E1;
+}
+
+/* Override workspace canvas for Dashboard, Pro Studio, Pricing, Admin */
+.ns-saas-page,
+.account-workspace {
+  background: var(--saas-bg) !important;
+  color: var(--saas-heading);
+  font-family: 'Inter Variable', 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.ns-saas-page h1,
+.ns-saas-page h2,
+.ns-saas-page h3,
+.account-workspace h1,
+.account-workspace h2,
+.account-workspace h3 {
+  color: var(--saas-heading);
+  letter-spacing: -0.025em;
 }
 
 /* --- Plan & Premium Badges ------------------------------------------------ */
@@ -19,7 +53,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
@@ -30,182 +64,90 @@
 }
 
 .ns-plan-badge--free {
-  background: #f1f5f9;
-  color: #334155;
-  border: 1px solid #cbd5e1;
+  background: #F1F5F9;
+  color: #1E293B;
+  border: 1px solid #CBD5E1;
 }
 
 .ns-plan-badge--pro {
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  color: #ffffff;
-  border: 1px solid #1e40af;
-  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
+  background: var(--saas-blue);
+  color: #FFFFFF;
+  border: 1px solid #1E40AF;
 }
 
 .ns-plan-badge--beta {
-  background: #eff6ff;
-  color: #1d4ed8;
-  border: 1px solid #93c5fd;
+  background: var(--saas-gold-bg);
+  color: var(--saas-gold-ink);
+  border: 1px solid var(--saas-gold);
 }
 
 .ns-plan-badge--warn {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #F59E0B;
 }
 
 .ns-plan-badge--soon {
-  background: #f8fafc;
-  color: #64748b;
-  border: 1px dashed #cbd5e1;
+  background: rgba(234, 169, 0, 0.14);
+  color: #FCD34D;
+  border: 1px solid rgba(234, 169, 0, 0.55);
 }
 
 .ns-premium-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  background: var(--pro-blue-soft);
-  color: var(--pro-blue);
-  border: 1px solid var(--pro-blue-border);
-}
-
-/* --- Pro Tool Cards & Lock Overlays --------------------------------------- */
-
-.ns-pro-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 22px;
-  border-radius: var(--r-lg, 20px);
-  background: var(--pro-surface);
-  border: 1px solid rgba(13, 13, 13, 0.14);
-  box-shadow: var(--shadow-sm);
-  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
-  text-align: left;
-}
-
-.ns-pro-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--pro-blue);
-  box-shadow: 0 10px 26px rgba(29, 78, 216, 0.1);
-}
-
-.ns-pro-card--locked {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  border-color: rgba(15, 23, 42, 0.12);
-}
-
-.ns-pro-card--soon {
-  opacity: 0.78;
-  background: #f8fafc;
-  border-style: dashed;
-  cursor: default;
-}
-
-.ns-pro-card--soon:hover {
-  transform: none;
-  border-color: rgba(15, 23, 42, 0.2);
-  box-shadow: var(--shadow-sm);
-}
-
-.ns-pro-card__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.ns-pro-card__icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--pro-blue-soft);
-  color: var(--pro-blue);
-  border: 1px solid var(--pro-blue-border);
-  flex-shrink: 0;
-}
-
-.ns-pro-card--locked .ns-pro-card__icon {
-  background: #f1f5f9;
-  color: #475569;
-  border-color: #e2e8f0;
-}
-
-.ns-pro-card__badges {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  background: var(--saas-gold-bg);
+  color: var(--saas-gold-ink);
+  border: 1px solid var(--saas-gold);
 }
 
 .ns-lock-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  background: #0f172a;
-  color: #ffffff;
-}
-
-.ns-pro-card__title {
-  margin: 0 0 6px;
-  font-size: 1.05rem;
+  font-size: 0.71rem;
   font-weight: 700;
-  color: #0f172a;
+  background: #09090B;
+  color: #FFFFFF;
 }
 
-.ns-pro-card__desc {
-  margin: 0;
-  font-size: 0.88rem;
-  line-height: 1.5;
-  color: var(--pro-slate);
-}
-
-.ns-pro-card__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-}
-
-/* --- Premium Blue Buttons ------------------------------------------------- */
+/* --- Primary & Secondary SaaS Buttons ------------------------------------- */
 
 .ns-btn-pro {
+  --bx: 0px;
+  --by: 0px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 9px 16px;
-  border-radius: 999px;
+  padding: 10px 18px;
+  border-radius: 10px;
   font-size: 0.86rem;
   font-weight: 600;
-  background: var(--pro-blue);
-  color: #ffffff;
-  border: 1px solid var(--pro-blue-hover);
+  background: var(--saas-blue);
+  color: #FFFFFF;
+  border: 1px solid var(--saas-blue);
   cursor: pointer;
   text-decoration: none;
-  transition: background 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  transform: translate3d(var(--bx), var(--by), 0);
+  transition: background 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 .ns-btn-pro:hover:not(:disabled) {
-  background: var(--pro-blue-hover);
-  box-shadow: 0 6px 18px rgba(29, 78, 216, 0.24);
+  background: var(--saas-blue-hover);
+  border-color: var(--saas-blue-hover);
 }
 
 .ns-btn-pro:disabled {
@@ -214,19 +156,403 @@
 }
 
 .ns-btn-pro--outline {
-  background: #ffffff;
-  color: var(--pro-blue);
-  border: 1px solid var(--pro-blue-border);
+  background: #FFFFFF;
+  color: var(--saas-heading);
+  border: 1px solid var(--saas-border-strong);
 }
 
 .ns-btn-pro--outline:hover:not(:disabled) {
-  background: var(--pro-blue-soft);
-  box-shadow: none;
+  background: #F8FAFC;
+  border-color: var(--saas-blue);
+  color: var(--saas-blue);
+}
+
+.ns-btn-pro--gold {
+  background: var(--saas-gold);
+  color: #09090B;
+  border: 1px solid #D99B00;
+}
+
+.ns-btn-pro--gold:hover:not(:disabled) {
+  background: #D99B00;
+  border-color: #C28A00;
 }
 
 .ns-btn-pro--sm {
-  padding: 6px 12px;
+  padding: 7px 13px;
+  font-size: 0.8rem;
+  border-radius: 9px;
+}
+
+/* --- Pro Studio 4-Col / 2-Col / 1-Col Grid -------------------------------- */
+
+.ns-pro-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+  align-items: stretch;
+}
+
+@media (max-width: 1199px) {
+  .ns-pro-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 699px) {
+  .ns-pro-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- Pro Studio Cards (Sharp White, Zero Dullness, Spotlight & 3D Tilt) --- */
+
+.ns-pro-card {
+  --mx: 50%;
+  --my: 50%;
+  --rx: 0deg;
+  --ry: 0deg;
+  --spot-color: rgba(36, 88, 211, 0.11);
+  --ring-color: #2458D3;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--saas-card);
+  border: 1px solid var(--saas-border);
+  box-shadow: 0 1px 3px rgba(9, 9, 11, 0.04);
+  text-align: left;
+  overflow: hidden;
+  backface-visibility: hidden;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 240ms ease,
+              box-shadow 240ms ease;
+}
+
+.ns-pro-card[data-category="image"] {
+  --spot-color: rgba(14, 165, 233, 0.12);
+  --ring-color: #0284C7;
+}
+
+.ns-pro-card[data-category="workspace"],
+.ns-pro-card[data-category="ai"] {
+  --spot-color: rgba(234, 169, 0, 0.15);
+  --ring-color: #EAA900;
+}
+
+/* Cursor-following radial spotlight inside card */
+.ns-pro-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    320px circle at var(--mx) var(--my),
+    var(--spot-color),
+    transparent 68%
+  );
+  transition: opacity 240ms ease;
+  z-index: 0;
+}
+
+/* Animated crisp border highlight on hover */
+.ns-pro-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    260px circle at var(--mx) var(--my),
+    var(--ring-color),
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  transition: opacity 240ms ease;
+  z-index: 2;
+}
+
+.ns-pro-card:hover {
+  border-color: var(--ring-color);
+  box-shadow: 0 12px 28px -8px rgba(9, 9, 11, 0.09);
+}
+
+.ns-pro-card:hover::after,
+.ns-pro-card:hover::before {
+  opacity: 1;
+}
+
+.ns-pro-card--selected {
+  border-color: var(--saas-blue);
+  box-shadow: 0 0 0 2px rgba(36, 88, 211, 0.2), 0 10px 24px -8px rgba(36, 88, 211, 0.18);
+}
+
+.ns-pro-card__body,
+.ns-pro-card__foot {
+  position: relative;
+  z-index: 1;
+}
+
+.ns-pro-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ns-pro-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--saas-blue-soft);
+  color: var(--saas-blue);
+  border: 1px solid var(--saas-blue-border);
+  flex-shrink: 0;
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+              background 220ms ease,
+              color 220ms ease,
+              border-color 220ms ease;
+}
+
+.ns-pro-card[data-category="image"] .ns-pro-card__icon {
+  background: #F0F9FF;
+  color: #0284C7;
+  border-color: #BAE6FD;
+}
+
+.ns-pro-card[data-category="workspace"] .ns-pro-card__icon,
+.ns-pro-card[data-category="ai"] .ns-pro-card__icon {
+  background: var(--saas-gold-bg);
+  color: var(--saas-gold-ink);
+  border-color: var(--saas-gold-border);
+}
+
+/* Category-specific icon hover animations */
+.ns-pro-card[data-category="pdf"]:hover .ns-pro-card__icon {
+  transform: rotate(-6deg) scale(1.08);
+  background: var(--saas-blue);
+  color: #FFFFFF;
+  border-color: var(--saas-blue);
+}
+
+.ns-pro-card[data-category="image"]:hover .ns-pro-card__icon {
+  transform: translateY(-3px) scale(1.1);
+  background: #0284C7;
+  color: #FFFFFF;
+  border-color: #0284C7;
+}
+
+.ns-pro-card[data-category="workspace"]:hover .ns-pro-card__icon,
+.ns-pro-card[data-category="ai"]:hover .ns-pro-card__icon {
+  transform: rotate(8deg) scale(1.1);
+  background: var(--saas-gold);
+  color: #09090B;
+  border-color: var(--saas-gold);
+}
+
+.ns-pro-card__badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.ns-pro-card__title {
+  margin: 16px 0 8px;
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--saas-heading);
+}
+
+.ns-pro-card__desc {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--saas-body);
+}
+
+.ns-pro-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #F1F5F9;
+}
+
+/* --- Deep Midnight Upcoming Features Roadmap Section (#101820) ------------ */
+
+.ns-roadmap-section {
+  background: var(--saas-midnight);
+  color: #FFFFFF;
+  border-radius: 22px;
+  padding: 36px 32px;
+  margin-top: 32px;
+  margin-bottom: 28px;
+  border: 1px solid #1E2D3D;
+}
+
+@media (max-width: 699px) {
+  .ns-roadmap-section {
+    padding: 24px 18px;
+  }
+}
+
+.ns-roadmap-section h2,
+.ns-roadmap-section h3 {
+  color: #FFFFFF !important;
+}
+
+.ns-roadmap-lead {
+  margin: 6px 0 0;
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--saas-midnight-text);
+  max-width: 64ch;
+}
+
+.ns-roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+  align-items: stretch;
+}
+
+@media (max-width: 1099px) {
+  .ns-roadmap-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 699px) {
+  .ns-roadmap-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ns-roadmap-card {
+  --mx: 50%;
+  --my: 50%;
+  --rx: 0deg;
+  --ry: 0deg;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  padding: 22px;
+  border-radius: 16px;
+  background: var(--saas-midnight-card);
+  border: 1px solid var(--saas-midnight-border);
+  overflow: hidden;
+  backface-visibility: hidden;
+  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 240ms ease;
+}
+
+.ns-roadmap-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    280px circle at var(--mx) var(--my),
+    rgba(234, 169, 0, 0.14),
+    transparent 68%
+  );
+  transition: opacity 240ms ease;
+}
+
+.ns-roadmap-card:hover {
+  border-color: rgba(234, 169, 0, 0.65);
+}
+
+.ns-roadmap-card:hover::after {
+  opacity: 1;
+}
+
+.ns-roadmap-card__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(234, 169, 0, 0.12);
+  color: #FCD34D;
+  border: 1px solid rgba(234, 169, 0, 0.35);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ns-roadmap-card[data-category="pdf"]:hover .ns-roadmap-card__icon {
+  transform: rotate(-6deg) scale(1.08);
+}
+
+.ns-roadmap-card[data-category="ai"]:hover .ns-roadmap-card__icon {
+  transform: rotate(8deg) scale(1.1);
+}
+
+.ns-roadmap-card__title {
+  margin: 14px 0 6px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.ns-roadmap-card__desc {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--saas-midnight-text);
+}
+
+.ns-roadmap-card__foot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #223040;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   font-size: 0.78rem;
+  color: #94A3B8;
+}
+
+/* --- Status Banner & White Cards ------------------------------------------ */
+
+.ns-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #FFFFFF;
+  border: 1px solid var(--saas-border);
+  box-shadow: 0 1px 3px rgba(9, 9, 11, 0.04);
+  margin-bottom: 24px;
 }
 
 /* --- Upgrade Modal -------------------------------------------------------- */
@@ -243,16 +569,16 @@
   gap: 14px;
   padding: 16px;
   border-radius: 14px;
-  background: var(--pro-blue-soft);
-  border: 1px solid var(--pro-blue-border);
+  background: var(--saas-blue-soft);
+  border: 1px solid var(--saas-blue-border);
 }
 
 .ns-upgrade-hero__icon {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: var(--pro-blue);
-  color: #ffffff;
+  background: var(--saas-blue);
+  color: #FFFFFF;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -265,7 +591,7 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 9px;
 }
 
 .ns-upgrade-benefits li {
@@ -273,7 +599,7 @@
   align-items: center;
   gap: 9px;
   font-size: 0.9rem;
-  color: #1e293b;
+  color: var(--saas-body);
 }
 
 /* --- Pricing Page --------------------------------------------------------- */
@@ -292,41 +618,41 @@
 }
 
 .ns-price-card {
-  background: #ffffff;
-  border-radius: 22px;
-  padding: 28px;
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  box-shadow: var(--shadow-sm);
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 30px;
+  border: 1px solid var(--saas-border);
+  box-shadow: 0 1px 3px rgba(9, 9, 11, 0.04);
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
 
 .ns-price-card--pro {
-  border: 2px solid var(--pro-blue);
-  box-shadow: 0 14px 36px rgba(29, 78, 216, 0.12);
+  border: 2px solid var(--saas-blue);
+  box-shadow: 0 12px 32px -10px rgba(36, 88, 211, 0.16);
 }
 
 .ns-price-amount {
-  font-size: 2.35rem;
+  font-size: 2.5rem;
   font-weight: 800;
   letter-spacing: -0.03em;
-  color: #0f172a;
+  color: var(--saas-heading);
   line-height: 1.1;
 }
 
 .ns-price-period {
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 500;
-  color: var(--pro-slate);
+  color: var(--saas-body);
 }
 
 .ns-billing-toggle {
   display: inline-flex;
   padding: 4px;
   border-radius: 999px;
-  background: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #FFFFFF;
+  border: 1px solid var(--saas-border-strong);
   gap: 4px;
 }
 
@@ -337,16 +663,17 @@
   background: transparent;
   font-size: 0.84rem;
   font-weight: 600;
-  color: var(--pro-slate);
+  color: var(--saas-body);
   cursor: pointer;
+  transition: background 200ms ease, color 200ms ease;
 }
 
 .ns-billing-toggle button.active {
-  background: var(--pro-blue);
-  color: #ffffff;
+  background: var(--saas-blue);
+  color: #FFFFFF;
 }
 
-/* --- Pro Tools Grid & Admin Table ----------------------------------------- */
+/* --- Admin Table ---------------------------------------------------------- */
 
 .ns-tools-grid {
   display: grid;
@@ -357,9 +684,9 @@
 .ns-admin-table-wrap {
   width: 100%;
   overflow-x: auto;
-  background: #ffffff;
+  background: #FFFFFF;
   border-radius: 16px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
+  border: 1px solid var(--saas-border);
 }
 
 .ns-admin-table {
@@ -372,7 +699,7 @@
 .ns-admin-table td {
   padding: 12px 14px;
   text-align: left;
-  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  border-bottom: 1px solid #F1F5F9;
   vertical-align: middle;
 }
 
@@ -380,20 +707,34 @@
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #64748b;
-  background: #f8fafc;
+  color: var(--saas-muted);
+  background: #F8FAFC;
 }
 
-.ns-status-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 18px;
-  border-radius: 16px;
-  background: #ffffff;
-  border: 1px solid var(--pro-blue-border);
-  box-shadow: var(--shadow-sm);
-  margin-bottom: 20px;
+/* --- Reduced Motion & Touchscreen Safeguards ------------------------------ */
+
+@media (hover: none), (pointer: coarse) {
+  .ns-pro-card,
+  .ns-roadmap-card {
+    transform: none !important;
+  }
+  .ns-pro-card::after,
+  .ns-pro-card::before,
+  .ns-roadmap-card::after {
+    display: none;
+  }
+  .ns-btn-pro {
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-pro-card,
+  .ns-roadmap-card,
+  .ns-pro-card__icon,
+  .ns-roadmap-card__icon,
+  .ns-btn-pro {
+    transition: none !important;
+    transform: none !important;
+  }
 }
