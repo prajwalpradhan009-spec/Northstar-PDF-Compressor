@@ -3,13 +3,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import Reveal from '../components/Reveal';
 import { Loader } from '../components/Loader';
 import { useAuth } from '../context/AuthContext';
+import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { auth as authApi } from '../lib/api';
 import { formatBytes, formatDate, relativeTime } from '../lib/format';
 import SignInPrompt from '../components/SignInPrompt';
+import { PlanBadge, ProToolCard, SubscriptionStatusBanner } from '../components/SubscriptionBadges';
 import {
-  Archive, Clock, FileImage, FileText, Layers, LogOut, Settings as SettingsIcon,
-  ShieldCheck, Sparkle, Zap,
+  Archive, Clock, Crown, FileImage, FileText, Layers, LogOut, RotateCw,
+  Scissors, Settings as SettingsIcon, ShieldCheck, Sliders, Sparkle, Zap,
 } from '../components/icons';
 
 const TOOLS = [
@@ -31,6 +33,7 @@ const TOOLS = [
 
 export default function Dashboard() {
   const { user, loading: authLoading, isAuthenticated, logout } = useAuth();
+  const { subscription, proFeatures, isPro, isAdmin } = useSubscription();
   const { success, error } = useToast();
   const navigate = useNavigate();
 
@@ -120,12 +123,25 @@ export default function Dashboard() {
           <h1 className="dash-welcome">
             Welcome, <span className="glow-text">{user.name}</span>
           </h1>
-          <p className="dash-sub">
-            Member since {formatDate(user.createdAt)}.
-            {user.lastLoginAt && ` Last signed in ${relativeTime(user.lastLoginAt)}.`}
-          </p>
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+            <PlanBadge subscription={subscription} />
+            <p className="dash-sub" style={{ margin: 0 }}>
+              Member since {formatDate(user.createdAt)}.
+              {user.lastLoginAt && ` Last signed in ${relativeTime(user.lastLoginAt)}.`}
+            </p>
+          </div>
         </div>
-        <div className="row" style={{ gap: 9 }}>
+        <div className="row" style={{ gap: 9, flexWrap: 'wrap' }}>
+          {isAdmin && (
+            <Link className="ns-btn-pro ns-btn-pro--outline ns-btn-pro--sm" to="/admin/subscriptions">
+              <ShieldCheck style={{ width: 15, height: 15 }} />
+              Admin Console
+            </Link>
+          )}
+          <Link className="glass-button glass-button--ghost glass-button--sm" to="/pricing">
+            <Crown style={{ width: 15, height: 15 }} />
+            {isPro ? 'Pro Plan' : 'Upgrade'}
+          </Link>
           <Link className="glass-button glass-button--ghost glass-button--sm" to="/account">
             <SettingsIcon style={{ width: 15, height: 15 }} />
             Account
@@ -141,6 +157,9 @@ export default function Dashboard() {
           </button>
         </div>
       </Reveal>
+
+      {/* ---------------- Subscription Banner ---------------- */}
+      <SubscriptionStatusBanner />
 
       {/* ---------------- Stats ---------------- */}
       <div className="grid grid-4" style={{ marginBottom: 'var(--gap)' }}>
@@ -178,7 +197,10 @@ export default function Dashboard() {
               <span className="feature-icon" style={{ background: `linear-gradient(135deg, ${tool.accent}, #c084fc)` }}>
                 <tool.icon />
               </span>
-              <h3 className="feature-title" style={{ marginTop: 4 }}>{tool.title}</h3>
+              <div className="row-between" style={{ marginTop: 4 }}>
+                <h3 className="feature-title" style={{ margin: 0 }}>{tool.title}</h3>
+                <span className="ns-plan-badge ns-plan-badge--free">Free</span>
+              </div>
               <p className="feature-text">{tool.text}</p>
               <span className="tool-tile-arrow">
                 Open {tool.title} <Zap style={{ width: 15, height: 15 }} />
@@ -187,6 +209,43 @@ export default function Dashboard() {
           </Reveal>
         ))}
       </div>
+
+      {/* ---------------- Pro Tools & Capabilities ---------------- */}
+      {proFeatures.length > 0 && (
+        <Reveal className="mb-14" delay={60}>
+          <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h2 className="section-title" style={{ fontSize: '1.35rem', marginBottom: 4 }}>
+                Pro Studio Tools
+              </h2>
+              <p className="text-soft text-sm" style={{ margin: 0 }}>
+                {isPro
+                  ? 'All active Pro tools are unlocked on your account.'
+                  : 'Advanced PDF & bulk image tools require an active NorthStar Pro subscription.'}
+              </p>
+            </div>
+            {!isPro && (
+              <Link to="/pricing" className="ns-btn-pro ns-btn-pro--sm">
+                <Crown size={13} /> View Pro Pricing
+              </Link>
+            )}
+          </div>
+          <div className="ns-tools-grid" style={{ marginBottom: 'var(--gap)' }}>
+            {proFeatures.map((feat) => {
+              const Icon = feat.key === 'pdf_split'
+                ? Scissors
+                : feat.key === 'pdf_rotate'
+                  ? RotateCw
+                  : feat.key.startsWith('pdf_')
+                    ? FileText
+                    : feat.key.includes('image')
+                      ? Sliders
+                      : Sparkle;
+              return <ProToolCard key={feat.key} feature={feat} icon={Icon} />;
+            })}
+          </div>
+        </Reveal>
+      )}
 
       {/* ---------------- Recent activity ---------------- */}
       <Reveal className="glass-panel" delay={80}>

@@ -121,6 +121,10 @@ const brevoApiKey = readString('BREVO_API_KEY');
 const emailFrom = readString('EMAIL_FROM');
 const emailFromName = readString('EMAIL_FROM_NAME', 'NorthStar');
 const otpExpiresMinutes = Math.min(60, readNumber('OTP_EXPIRES_MINUTES', 10));
+const adminEmails = new Set(readList('ADMIN_EMAILS').map((email) => email.toLowerCase()));
+const razorpayKeyId = readString('RAZORPAY_KEY_ID');
+const razorpayKeySecret = readString('RAZORPAY_KEY_SECRET');
+const razorpayWebhookSecret = readString('RAZORPAY_WEBHOOK_SECRET');
 
 /**
  * Extract the database name from a connection string.
@@ -253,6 +257,13 @@ const config = Object.freeze({
     sessionMaxAgeDays,
     cookieName: 'northstar_session',
     maxAgeMs: sessionMaxAgeDays * 24 * 60 * 60 * 1000,
+    adminEmails,
+  },
+  razorpay: {
+    configured: Boolean(razorpayKeyId && razorpayKeySecret),
+    keyId: razorpayKeyId,
+    keySecret: razorpayKeySecret,
+    webhookSecret: razorpayWebhookSecret,
   },
   email: {
     provider: emailProvider,

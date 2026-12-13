@@ -366,3 +366,10 @@ export const Compass = (p) => (
   </Svg>
 );
 
+export const Crown = (p) => (
+  <Svg {...p}>
+    <path d="M3 18h18l-1.5-9-4.5 3.5L12 6l-3 6.5L4.5 9 3 18z" />
+    <path d="M4 20h16" />
+  </Svg>
+);
+

@@ -13,7 +13,8 @@
     "test:faq": "node scripts/faq-check.js",
     "test:home": "node scripts/home-stack.js",
     "test:image:browser": "node scripts/image-browser.js",
-    "test:image": "node --test scripts/image-engine.test.js"
+    "test:image": "node --test scripts/image-engine.test.js",
+    "test:subscription": "node --test scripts/subscription.test.js"
   },
   "nodemonConfig": {
     "watch": [

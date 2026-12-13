@@ -39,6 +39,7 @@ const userSchema = new mongoose.Schema(
     },
     // Bumping this invalidates every cookie already issued for the user.
     tokenVersion: { type: Number, default: 0 },
+    role: { type: String, enum: ['user', 'admin'], default: 'user' },
     emailVerified: { type: Boolean, default: false },
     verifiedAt: { type: Date, default: null },
     termsAcceptedAt: { type: Date, default: null },
@@ -91,17 +92,24 @@ userSchema.statics.hashPassword = function hashPassword(password) {
 };
 
 /** The only shape ever sent to the client — no hash, no token version. */
-userSchema.methods.toPublicJSON = function toPublicJSON() {
+userSchema.methods.toPublicJSON = function toPublicJSON(subscriptionSummary = null) {
   const isVerified = Boolean(this.emailVerified || this.verifiedAt);
-  return {
+  const config = require('../config/env');
+  const isAdmin = this.role === 'admin' || config.auth.adminEmails.has(String(this.email || '').toLowerCase());
+  const payload = {
     id: this._id.toString(),
     name: this.name,
     email: this.email,
+    role: isAdmin ? 'admin' : 'user',
     emailVerified: isVerified,
     verifiedAt: this.verifiedAt || null,
     createdAt: this.createdAt,
     lastLoginAt: this.lastLoginAt,
   };
+  if (subscriptionSummary) {
+    payload.subscription = subscriptionSummary;
+  }
+  return payload;
 };
 
 // Mongoose disables automatic indexes in production. Establish uniqueness before

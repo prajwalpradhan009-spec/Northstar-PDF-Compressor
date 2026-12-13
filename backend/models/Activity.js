@@ -15,7 +15,17 @@ const activitySchema = new mongoose.Schema(
     type: {
       type: String,
       required: true,
-      enum: ['pdf-merge', 'image-compress'],
+      enum: [
+        'pdf-merge',
+        'pdf-compress',
+        'pdf-split',
+        'pdf-rotate',
+        'pdf-extract',
+        'pdf-organize',
+        'image-compress',
+        'image-bulk',
+        'image-advanced',
+      ],
       index: true,
     },
     fileCount: { type: Number, default: 1, min: 0 },

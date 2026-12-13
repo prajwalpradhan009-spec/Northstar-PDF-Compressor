@@ -8,6 +8,7 @@ import CompressionSettings from '../components/image/CompressionSettings';
 const ImageCompareModal = lazy(() => import('../components/image/ImageCompareModal'));
 import ImageResultList from '../components/image/ImageResultList';
 import { useAuth } from '../context/AuthContext';
+import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { images as imagesApi } from '../lib/api';
 import { loadToolSettings, saveToolSettings } from '../lib/pendingSettings';
@@ -95,6 +96,7 @@ export default function ImageCompressor({ resize = false }) {
   }, [resize, saved, target, requestedFormat]);
 
   const { isAuthenticated, isVerified, refreshUser } = useAuth();
+  const { openUpgradeModal, proFeatures } = useSubscription();
   const { success, error, info } = useToast();
 
   const [limits, setLimits] = useState(DEFAULT_LIMITS);
@@ -320,6 +322,12 @@ export default function ImageCompressor({ resize = false }) {
     } catch (err) {
       if (err?.name === 'AbortError') {
         info('Compression cancelled.');
+        return;
+      }
+      if (err?.status === 403 && ['PRO_REQUIRED', 'PRO_EXPIRED', 'PRO_PENDING', 'PRO_CANCELLED'].includes(err?.code)) {
+        const featKey = err?.details?.feature || 'advanced_image_optimization';
+        openUpgradeModal(proFeatures.find((f) => f.key === featKey) || { name: 'Pro Image Optimization', description: err.message });
+        error(err.message);
         return;
       }
       if (err?.status === 401 || err?.status === 403) {

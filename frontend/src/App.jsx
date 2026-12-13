@@ -15,6 +15,9 @@ const SignUp = lazy(() => import('./pages/SignUp'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Account = lazy(() => import('./pages/Account'));
+const Pricing = lazy(() => import('./pages/Pricing'));
+const ProTools = lazy(() => import('./pages/ProTools'));
+const AdminSubscriptions = lazy(() => import('./pages/AdminSubscriptions'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const InfoPage = lazy(() => import('./pages/InfoPage'));
 
@@ -64,6 +67,9 @@ export default function App() {
           <Route path="/verify-email" element={<VerifyEmail />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/account" element={<Account />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/pro-tools" element={<ProTools />} />
+          <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
           <Route path="/privacy" element={<InfoPage kind="privacy" />} />
           <Route path="/terms" element={<InfoPage kind="terms" />} />
           <Route path="/help" element={<InfoPage kind="help" />} />

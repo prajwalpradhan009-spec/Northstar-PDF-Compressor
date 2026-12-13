@@ -10,13 +10,16 @@ const SALT_ROUNDS = 12;
  * offline in non-production environments so developers can test locally.
  */
 
+const { SUBSCRIPTION_STATES, SUBSCRIPTION_SOURCES, DEFAULT_PLAN_LIMITS, DEFAULT_PRO_FEATURES } = require('./featureCatalog');
+
 class DevUser {
-  constructor({ id, name, email, passwordHash }) {
+  constructor({ id, name, email, passwordHash, role = 'user' }) {
     this._id = id || crypto.randomUUID();
     this.name = name;
     this.email = email.toLowerCase().trim();
     this.passwordHash = passwordHash;
     this.tokenVersion = 0;
+    this.role = role;
     this.emailVerified = false;
     this.verifiedAt = null;
     this.termsAcceptedAt = new Date();
@@ -41,17 +44,24 @@ class DevUser {
     return bcrypt.compare(candidate, this.passwordHash);
   }
 
-  toPublicJSON() {
+  toPublicJSON(subscriptionSummary = null) {
     const isVerified = Boolean(this.emailVerified || this.verifiedAt);
-    return {
+    const config = require('../config/env');
+    const isAdmin = this.role === 'admin' || config.auth.adminEmails.has(String(this.email || '').toLowerCase());
+    const payload = {
       id: this._id.toString(),
       name: this.name,
       email: this.email,
+      role: isAdmin ? 'admin' : 'user',
       emailVerified: isVerified,
       verifiedAt: this.verifiedAt || null,
       createdAt: this.createdAt,
       lastLoginAt: this.lastLoginAt,
     };
+    if (subscriptionSummary) {
+      payload.subscription = subscriptionSummary;
+    }
+    return payload;
   }
 
   async save() {
@@ -66,6 +76,16 @@ const devUsers = new Map();
 const devUsersById = new Map();
 const devSessions = new Map();
 const devActivities = [];
+const devSubscriptions = new Map();
+const devPaymentTransactions = new Map();
+let devPlanConfig = {
+  key: 'default',
+  limits: JSON.parse(JSON.stringify(DEFAULT_PLAN_LIMITS)),
+  featureOverrides: Object.fromEntries(
+    DEFAULT_PRO_FEATURES.map((f) => [f.key, { enabled: f.enabled, status: f.status }]),
+  ),
+  updatedAt: new Date(),
+};
 
 const devStore = {
   async createUser({ name, email, password }) {
@@ -172,6 +192,52 @@ const devStore = {
     for (let i = devActivities.length - 1; i >= 0; i -= 1) {
       if (devActivities[i].userId === uid) devActivities.splice(i, 1);
     }
+    devSubscriptions.delete(uid);
+  },
+
+  async listUsers() {
+    return [...devUsersById.values()];
+  },
+
+  async getSubscriptionByUserId(userId) {
+    return devSubscriptions.get(userId.toString()) || null;
+  },
+
+  async saveSubscription(sub) {
+    const uid = sub.user.toString();
+    if (!sub._id) sub._id = crypto.randomUUID();
+    sub.updatedAt = new Date();
+    if (!sub.createdAt) sub.createdAt = new Date();
+    devSubscriptions.set(uid, sub);
+    return sub;
+  },
+
+  async listSubscriptions() {
+    return [...devSubscriptions.values()];
+  },
+
+  async getPlanConfig() {
+    return devPlanConfig;
+  },
+
+  async savePlanConfig(nextConfig) {
+    devPlanConfig = { ...nextConfig, updatedAt: new Date() };
+    return devPlanConfig;
+  },
+
+  async findPaymentByKey({ paymentId, webhookEventId }) {
+    for (const tx of devPaymentTransactions.values()) {
+      if (paymentId && tx.paymentId === paymentId) return tx;
+      if (webhookEventId && tx.webhookEventId === webhookEventId) return tx;
+    }
+    return null;
+  },
+
+  async savePaymentTransaction(tx) {
+    const id = tx._id || crypto.randomUUID();
+    const record = { ...tx, _id: id, updatedAt: new Date(), createdAt: tx.createdAt || new Date() };
+    devPaymentTransactions.set(id, record);
+    return record;
   },
 
   async logActivity({ userId, type, fileCount = 0, inputBytes = 0, outputBytes = 0 }) {

@@ -10,6 +10,8 @@ const {
   validateSingleImageFile,
 } = require('../middleware/upload');
 const { requireAuth, requireVerified } = require('../middleware/auth');
+const { attachSubscription, requireFeature } = require('../middleware/subscription');
+const { checkFeatureEntitlement, recordProUsage } = require('../lib/subscriptionService');
 const {
   HttpError,
   sanitizeFilename,
@@ -190,6 +192,45 @@ async function buildZipBuffer(results) {
   });
 }
 
+/**
+ * Enforce Free vs Pro image limits and Pro-only optimization flags
+ * without breaking existing basic Free image compression & conversion.
+ */
+async function enforceImageTierRules(req, items, settings) {
+  const limits = req.planLimits || { imageMaxFiles: 5 };
+  const isPro = Boolean(req.subscriptionSummary?.isPro);
+
+  if (items.length > limits.imageMaxFiles) {
+    const check = await checkFeatureEntitlement(req.user._id, 'bulk_image_compression');
+    if (!check.allowed) {
+      const err = new HttpError(
+        check.httpStatus || 403,
+        `Free plan supports up to ${limits.imageMaxFiles} images per batch. Upgrade to Pro for Bulk Image Compression (up to ${check.catalog.limits.PRO.imageMaxFiles} images).`,
+        { feature: 'bulk_image_compression', upgradeUrl: '/pricing' },
+      );
+      err.code = check.code;
+      throw err;
+    }
+    if (items.length > check.catalog.limits.PRO.imageMaxFiles) {
+      throw new HttpError(413, `Pro batches support up to ${check.catalog.limits.PRO.imageMaxFiles} images at a time.`);
+    }
+    await recordProUsage(req.user._id);
+  }
+
+  if (!isPro && settings.lossless) {
+    const check = await checkFeatureEntitlement(req.user._id, 'advanced_image_optimization');
+    if (!check.allowed) {
+      const err = new HttpError(
+        check.httpStatus || 403,
+        'Lossless encoding and SSIM perceptual scoring are Pro features. Upgrade to unlock Advanced Image Optimization.',
+        { feature: 'advanced_image_optimization', upgradeUrl: '/pricing' },
+      );
+      err.code = check.code;
+      throw err;
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ *
  * POST /api/image/upload — validate & stage temporary input files
  * ------------------------------------------------------------------ */
@@ -265,13 +306,14 @@ router.post('/upload', compressLimiter, requireAuth, requireVerified, jobs.admit
 /* ------------------------------------------------------------------ *
  * POST /api/image/compress — process single or batch, return metadata + base64 + downloadUrl
  * ------------------------------------------------------------------ */
-router.post('/compress', compressLimiter, requireAuth, requireVerified, jobs.admit, optionalImageUpload, async (req, res, next) => {
+router.post('/compress', compressLimiter, requireAuth, requireVerified, attachSubscription, jobs.admit, optionalImageUpload, async (req, res, next) => {
   let tempKeysToDelete = [];
   const outputKeys = [];
   try {
     const resolved = await resolveInputFiles(req);
     tempKeysToDelete = resolved.tempKeysToDelete;
     const settings = parseSettings(req.body);
+    await enforceImageTierRules(req, resolved.items, settings);
 
     const { successes, failures } = await processBatchItems(resolved.items, settings, req.imageSignal);
 
@@ -393,6 +435,7 @@ async function handleBatchZip(req, res, next) {
     const resolved = await resolveInputFiles(req);
     tempKeysToDelete = resolved.tempKeysToDelete;
     const settings = parseSettings(req.body);
+    await enforceImageTierRules(req, resolved.items, settings);
 
     const { successes } = await processBatchItems(resolved.items, settings, req.imageSignal);
     const items = successes.map((s) => s.result);
@@ -437,8 +480,87 @@ async function handleBatchZip(req, res, next) {
   }
 }
 
-router.post('/compress/batch', compressLimiter, requireAuth, requireVerified, jobs.admit, optionalImageUpload, handleBatchZip);
-router.post('/compress-and-zip', compressLimiter, requireAuth, requireVerified, jobs.admit, optionalImageUpload, handleBatchZip);
+router.post('/compress/batch', compressLimiter, requireAuth, requireVerified, attachSubscription, jobs.admit, optionalImageUpload, handleBatchZip);
+router.post('/compress-and-zip', compressLimiter, requireAuth, requireVerified, attachSubscription, jobs.admit, optionalImageUpload, handleBatchZip);
+
+/* ------------------------------------------------------------------ *
+ * POST /api/image/bulk-compress — Pro-only bulk compression (up to Pro limit)
+ * ------------------------------------------------------------------ */
+router.post('/bulk-compress', compressLimiter, requireAuth, requireVerified, requireFeature('bulk_image_compression'), jobs.admit, optionalImageUpload, handleBatchZip);
+
+/* ------------------------------------------------------------------ *
+ * POST /api/image/advanced-optimize — Pro-only lossless & SSIM optimization
+ * ------------------------------------------------------------------ */
+router.post('/advanced-optimize', compressLimiter, requireAuth, requireVerified, requireFeature('advanced_image_optimization'), jobs.admit, optionalImageUpload, async (req, res, next) => {
+  let tempKeysToDelete = [];
+  const outputKeys = [];
+  try {
+    const resolved = await resolveInputFiles(req);
+    tempKeysToDelete = resolved.tempKeysToDelete;
+    const settings = parseSettings({
+      ...req.body,
+      computeSsim: req.body?.computeSsim ?? true,
+      lossless: req.body?.lossless ?? false,
+    });
+
+    const { successes, failures } = await processBatchItems(resolved.items, settings, req.imageSignal);
+    let inputBytes = 0;
+    let outputBytes = 0;
+    const results = [];
+
+    for (const item of successes) {
+      const r = item.result;
+      inputBytes += r.originalSize;
+      outputBytes += r.compressedSize;
+      const savedRecord = await tempStore.saveBuffer({
+        buffer: r.buffer,
+        ownerId: req.user._id,
+        kind: 'output',
+        ext: FORMAT_EXT[r.format] || 'bin',
+        originalName: r.originalName,
+        downloadName: r.name,
+        mime: r.mime,
+      });
+      outputKeys.push(savedRecord.key);
+      results.push({
+        id: savedRecord.fileId,
+        name: r.name,
+        originalName: r.originalName,
+        mime: r.mime,
+        format: r.format,
+        originalSize: r.originalSize,
+        compressedSize: r.compressedSize,
+        savedPercent: r.savedPercent,
+        ssim: r.ssim,
+        durationMs: r.durationMs,
+        downloadFilename: savedRecord.key,
+        downloadUrl: `/api/image/download/${encodeURIComponent(savedRecord.key)}`,
+      });
+    }
+
+    await recordActivity(req.user?._id, { fileCount: results.length, inputBytes, outputBytes });
+    return res.json({
+      settings,
+      summary: {
+        count: results.length,
+        failedCount: failures.length,
+        originalSize: inputBytes,
+        compressedSize: outputBytes,
+        savedBytes: inputBytes - outputBytes,
+        savedPercent: inputBytes > 0 ? Math.round((1 - outputBytes / inputBytes) * 100) : 0,
+      },
+      results,
+      errors: failures,
+    });
+  } catch (error) {
+    tempKeysToDelete.push(...outputKeys);
+    return next(error);
+  } finally {
+    if (tempKeysToDelete.length > 0) {
+      await Promise.all(tempKeysToDelete.map((k) => tempStore.removeEntry(k)));
+    }
+  }
+});
 
 /* ------------------------------------------------------------------ *
  * POST /api/image/convert — dedicated format conversion endpoint

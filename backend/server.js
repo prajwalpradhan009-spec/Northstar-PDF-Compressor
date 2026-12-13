@@ -11,6 +11,9 @@ const authRouter = require('./routes/auth');
 const pdfRouter = require('./routes/pdf');
 const imageRouter = require('./routes/image');
 const dashboardRouter = require('./routes/dashboard');
+const subscriptionRouter = require('./routes/subscription');
+const adminRouter = require('./routes/admin');
+const aiRouter = require('./routes/ai');
 const { uploadErrorHandler } = require('./middleware/upload');
 const { requireAuth } = require('./middleware/auth');
 const { csrfProtection, ensureCsrfCookie } = require('./middleware/csrf');
@@ -60,7 +63,14 @@ if (!config.isTest) {
   morgan.token('pathname', req => req.originalUrl.split('?')[0]);
   app.use(morgan(':method :pathname :status :response-time ms'));
 }
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, _res, buf) => {
+    if (req.originalUrl && req.originalUrl.startsWith('/api/subscription/webhooks/')) {
+      req.rawBody = buf;
+    }
+  },
+}));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(require('cookie-parser')());
 
@@ -117,6 +127,9 @@ app.use('/api/auth', (req, res, next) => {
 app.use('/api/dashboard', dashboardRouter);
 app.use('/api/pdf', pdfRouter);
 app.use('/api/image', imageRouter);
+app.use('/api/subscription', subscriptionRouter);
+app.use('/api/admin', adminRouter);
+app.use('/api/ai', aiRouter);
 app.delete('/api/account', requireAuth, deleteAccount);
 
 // Multer/magic-byte failures become clean 4xx JSON, never a stack trace.

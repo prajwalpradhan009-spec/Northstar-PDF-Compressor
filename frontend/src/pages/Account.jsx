@@ -4,16 +4,19 @@ import Reveal from '../components/Reveal';
 import GlassModal from '../components/GlassModal';
 import { Loader } from '../components/Loader';
 import { useAuth } from '../context/AuthContext';
+import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { auth as authApi } from '../lib/api';
 import { formatDate, initials, relativeTime } from '../lib/format';
+import { PlanBadge } from '../components/SubscriptionBadges';
 import {
-  AlertCircle, ArrowRight, CheckCircle2, Eye, EyeOff, LayoutDashboard, Lock,
+  AlertCircle, ArrowRight, CheckCircle2, Crown, Eye, EyeOff, LayoutDashboard, Lock,
   LogOut, Mail, Settings as SettingsIcon, ShieldCheck, Trash, User, X,
 } from '../components/icons';
 
 export default function Account() {
   const { user, loading: authLoading, isAuthenticated, updateProfile, resendVerification, deleteAccount, logout } = useAuth();
+  const { subscription, isPro, isAdmin } = useSubscription();
   const { success, error, confirm } = useToast();
   const navigate = useNavigate();
 
@@ -257,6 +260,53 @@ export default function Account() {
             <dd>None (temporary processing only)</dd>
           </div>
         </dl>
+      </Reveal>
+
+      {/* ---------------- Subscription & Plan ---------------- */}
+      <Reveal className="glass-panel mb-14" delay={60}>
+        <div className="row-between" style={{ marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+          <h2 className="row" style={{ fontSize: '1.1rem', gap: 8, margin: 0 }}>
+            <Crown style={{ width: 17, height: 17, color: '#1d4ed8' }} />
+            Subscription &amp; Plan
+          </h2>
+          <PlanBadge subscription={subscription} />
+        </div>
+        <dl className="meta-list" style={{ marginBottom: 14 }}>
+          <div className="meta-row">
+            <dt>Current status</dt>
+            <dd>{subscription?.status || 'FREE'}</dd>
+          </div>
+          <div className="meta-row">
+            <dt>Entitlement source</dt>
+            <dd>
+              {subscription?.isBetaGrant
+                ? 'Administrator-granted Beta Pro'
+                : subscription?.isPaid
+                  ? 'Paid Subscription (Razorpay)'
+                  : 'Standard Free Plan'}
+            </dd>
+          </div>
+          {subscription?.expiresAt && (
+            <div className="meta-row">
+              <dt>Expires on</dt>
+              <dd>{formatDate(subscription.expiresAt)}</dd>
+            </div>
+          )}
+          <div className="meta-row">
+            <dt>Image batch limit</dt>
+            <dd>{subscription?.limits?.imageMaxFiles || 5} images per batch</dd>
+          </div>
+        </dl>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <Link to="/pricing" className="ns-btn-pro ns-btn-pro--sm">
+            <Crown size={13} /> {isPro ? 'View Pro Plan' : 'Upgrade to Pro'}
+          </Link>
+          {isAdmin && (
+            <Link to="/admin/subscriptions" className="ns-btn-pro ns-btn-pro--outline ns-btn-pro--sm">
+              <ShieldCheck size={13} /> Manage Subscriptions (Admin)
+            </Link>
+          )}
+        </div>
       </Reveal>
 
       {/* ---------------- Profile form ---------------- */}

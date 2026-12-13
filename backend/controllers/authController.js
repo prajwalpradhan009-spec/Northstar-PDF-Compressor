@@ -5,6 +5,7 @@ const Activity = require('../models/Activity');
 const db = require('../config/db');
 const config = require('../config/env');
 const { devStore } = require('../lib/devStore');
+const { getOrCreateSubscription, getEffectiveCatalog, toSubscriptionJSON } = require('../lib/subscriptionService');
 const {
   sendPasswordResetCode,
   sendEmailVerificationLink,
@@ -80,6 +81,19 @@ function buildAccountLink(path, token, email) {
   // Fragments stay in the browser, including when the site runs behind a proxy.
   url.hash = new URLSearchParams({ token, email }).toString();
   return url.toString();
+}
+
+async function buildPublicUser(user) {
+  if (!user) return null;
+  try {
+    const [sub, catalog] = await Promise.all([
+      getOrCreateSubscription(user._id),
+      getEffectiveCatalog(),
+    ]);
+    return user.toPublicJSON(toSubscriptionJSON(sub, catalog.limits));
+  } catch {
+    return user.toPublicJSON();
+  }
 }
 
 async function revokePresentedSession(req) {
@@ -412,7 +426,7 @@ async function signin(req, res, next) {
       user.lastLoginAt = new Date();
       await user.save();
       await createAndSetSession(req, res, user, { rememberMe });
-      return res.json({ message: 'Welcome back!', user: user.toPublicJSON() });
+      return res.json({ message: 'Welcome back!', user: await buildPublicUser(user) });
     }
 
     const user = await User.findOne({ email: value.email });
@@ -434,7 +448,7 @@ async function signin(req, res, next) {
 
     await createAndSetSession(req, res, user, { rememberMe });
 
-    return res.json({ message: 'Welcome back!', user: user.toPublicJSON() });
+    return res.json({ message: 'Welcome back!', user: await buildPublicUser(user) });
   } catch (error) {
     return next(error);
   }
@@ -738,7 +752,7 @@ async function me(req, res, next) {
     if (!db.isConnected() && config.isProduction) {
       throw new HttpError(503, 'The account service is temporarily unavailable.');
     }
-    return res.json({ user: req.user.toPublicJSON() });
+    return res.json({ user: await buildPublicUser(req.user) });
   } catch (error) {
     return next(error);
   }
@@ -774,7 +788,7 @@ async function updateProfile(req, res, next) {
     }
     setSessionCookie(res, signToken(req.user, { sessionId, rememberMe }), { rememberMe });
 
-    return res.json({ message: 'Profile updated.', user: req.user.toPublicJSON() });
+    return res.json({ message: 'Profile updated.', user: await buildPublicUser(req.user) });
   } catch (error) {
     return next(error);
   }
@@ -942,7 +956,7 @@ async function dashboard(req, res, next) {
       .lean();
 
     return res.json({
-      user: req.user.toPublicJSON(),
+      user: await buildPublicUser(req.user),
       stats: {
         pdfMerges: merge.runs,
         imagesCompressed: image.files,

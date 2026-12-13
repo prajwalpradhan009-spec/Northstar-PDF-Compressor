@@ -165,7 +165,7 @@ export const images = {
       };
       xhr.onload = () => {
         if (xhr.status >= 200 && xhr.status < 300 && xhr.response?.results) resolve(xhr.response);
-        else reject(new ApiError(xhr.response?.error || 'Processing interrupted. Please retry.', { status: xhr.status }));
+        else reject(new ApiError(xhr.response?.error || 'Processing interrupted. Please retry.', { status: xhr.status, code: xhr.response?.code, details: xhr.response?.details }));
       };
       xhr.onerror = () => reject(new ApiError('Connection lost. Please retry.'));
       xhr.onabort = () => reject(new DOMException('Cancelled', 'AbortError'));
@@ -217,4 +217,76 @@ export const images = {
 
     return { blob: await response.blob(), name };
   },
+};
+
+/* ------------------------------------------------------------------ *
+ * Pro PDF Tools
+ * ------------------------------------------------------------------ */
+
+async function postPdfBinary(path, formData, fallbackName, signal) {
+  const csrf = readCsrfToken();
+  let response;
+  try {
+    response = await fetch(buildUrl(path), {
+      method: 'POST',
+      credentials: 'include',
+      headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
+      body: formData,
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw new ApiError('Cannot reach the server. Check your connection and try again.');
+  }
+
+  if (!response.ok) {
+    const data = await parse(response);
+    throw new ApiError(data?.error || `Request failed (${response.status}).`, {
+      status: response.status,
+      code: data?.code,
+      details: data?.details,
+    });
+  }
+
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  const plain = /filename="([^"]+)"/i.exec(disposition);
+  const name = encoded ? decodeURIComponent(encoded[1]) : plain ? plain[1] : fallbackName;
+
+  return {
+    blob: await response.blob(),
+    name,
+    originalBytes: Number(response.headers.get('X-Original-Bytes')) || null,
+    outputBytes: Number(response.headers.get('X-Output-Bytes')) || null,
+    pageCount: Number(response.headers.get('X-Page-Count')) || null,
+  };
+}
+
+export const pdfPro = {
+  compress: (formData, signal) => postPdfBinary('/api/pdf/compress', formData, 'optimized.pdf', signal),
+  split: (formData, signal) => postPdfBinary('/api/pdf/split', formData, 'split.zip', signal),
+  rotate: (formData, signal) => postPdfBinary('/api/pdf/rotate', formData, 'rotated.pdf', signal),
+  extract: (formData, signal) => postPdfBinary('/api/pdf/extract', formData, 'extracted.pdf', signal),
+  organize: (formData, signal) => postPdfBinary('/api/pdf/organize', formData, 'organized.pdf', signal),
+};
+
+/* ------------------------------------------------------------------ *
+ * Subscription & Admin
+ * ------------------------------------------------------------------ */
+
+export const subscription = {
+  catalog: (signal) => request('/api/subscription/catalog', { signal }),
+  me: (signal) => request('/api/subscription/me', { signal }),
+  checkoutIntent: (payload) => request('/api/subscription/checkout/intent', { method: 'POST', body: payload }),
+};
+
+export const admin = {
+  users: (search = '', signal) => request(`/api/admin/users${search ? `?search=${encodeURIComponent(search)}` : ''}`, { signal }),
+  history: (userId, signal) => request(`/api/admin/subscriptions/${encodeURIComponent(userId)}/history`, { signal }),
+  grantPro: (userId, payload) => request(`/api/admin/subscriptions/${encodeURIComponent(userId)}/grant`, { method: 'POST', body: payload }),
+  extendPro: (userId, payload) => request(`/api/admin/subscriptions/${encodeURIComponent(userId)}/extend`, { method: 'POST', body: payload }),
+  setExpiry: (userId, payload) => request(`/api/admin/subscriptions/${encodeURIComponent(userId)}/expiry`, { method: 'PATCH', body: payload }),
+  revokePro: (userId, payload) => request(`/api/admin/subscriptions/${encodeURIComponent(userId)}/revoke`, { method: 'POST', body: payload }),
+  getConfig: (signal) => request('/api/admin/config', { signal }),
+  updateConfig: (payload) => request('/api/admin/config', { method: 'PATCH', body: payload }),
 };

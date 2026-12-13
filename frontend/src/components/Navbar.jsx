@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { initials } from '../lib/format';
 import {
-  ArrowRight, ChevronDown, LayoutDashboard, LogOut, Menu,
-  Settings, X,
+  ArrowRight, ChevronDown, Crown, LayoutDashboard, LogOut, Menu,
+  Settings, ShieldCheck, X,
 } from './icons';
 
 function FoldingLabel({ children }) {
@@ -19,6 +20,7 @@ function FoldingLabel({ children }) {
 
 export default function Navbar() {
   const { user, isAuthenticated, loading, logout } = useAuth();
+  const { isPro, isAdmin } = useSubscription();
   const { success, error } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -147,6 +149,8 @@ export default function Navbar() {
           <Link to="/" className={activeSection === '' ? 'active' : undefined} aria-current={activeSection === '' ? 'page' : undefined}><FoldingLabel>Home</FoldingLabel></Link>
           <Link to="/#pdf-tools" className={activeSection === '#pdf-tools' ? 'active' : undefined} aria-current={activeSection === '#pdf-tools' ? 'page' : undefined}><FoldingLabel>PDF tools</FoldingLabel></Link>
           <Link to="/#image-tools" className={activeSection === '#image-tools' ? 'active' : undefined} aria-current={activeSection === '#image-tools' ? 'page' : undefined}><FoldingLabel>Image tools</FoldingLabel></Link>
+          <Link to="/pro-tools" className={location.pathname === '/pro-tools' ? 'active' : undefined}><FoldingLabel>Pro Studio</FoldingLabel></Link>
+          <Link to="/pricing" className={location.pathname === '/pricing' ? 'active' : undefined}><FoldingLabel>Pricing</FoldingLabel></Link>
           <Link to="/#about" className={activeSection === '#about' ? 'active' : undefined} aria-current={activeSection === '#about' ? 'page' : undefined}><FoldingLabel>About</FoldingLabel></Link>
         </div>
         {/* Right Actions */}
@@ -172,13 +176,28 @@ export default function Navbar() {
               {userDropdownOpen && (
                 <div className="dropdown" role="menu">
                   <div className="dropdown-head">
-                    <p className="dropdown-name">{user?.name}</p>
+                    <div className="row-between" style={{ gap: 8 }}>
+                      <p className="dropdown-name">{user?.name}</p>
+                      <span className={`ns-plan-badge ${isPro ? 'ns-plan-badge--pro' : 'ns-plan-badge--free'}`}>
+                        {isPro ? <><Crown size={10} /> Pro</> : 'Free'}
+                      </span>
+                    </div>
                     <p className="dropdown-email">{user?.email}</p>
                   </div>
                   <Link to="/dashboard" className="dropdown-item" role="menuitem">
                     <LayoutDashboard style={{ width: 16, height: 16 }} />
                     <FoldingLabel>Dashboard</FoldingLabel>
                   </Link>
+                  <Link to="/pricing" className="dropdown-item" role="menuitem">
+                    <Crown style={{ width: 16, height: 16 }} />
+                    <FoldingLabel>{isPro ? 'Pro Plan' : 'Upgrade to Pro'}</FoldingLabel>
+                  </Link>
+                  {isAdmin && (
+                    <Link to="/admin/subscriptions" className="dropdown-item" role="menuitem">
+                      <ShieldCheck style={{ width: 16, height: 16 }} />
+                      <FoldingLabel>Admin Console</FoldingLabel>
+                    </Link>
+                  )}
                   <Link to="/account" className="dropdown-item" role="menuitem">
                     <Settings style={{ width: 16, height: 16 }} />
                     <FoldingLabel>Account</FoldingLabel>
