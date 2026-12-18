@@ -8,7 +8,7 @@ import { formatDate } from '../lib/format';
 import { useProScrollAnimations } from '../lib/proMotion';
 import { ArrowRight, CheckCircle2, Crown, Lock, ShieldCheck } from '../components/icons';
 import { PlanBadge } from '../components/SubscriptionBadges';
-import { getProFeatureIcon } from '../components/ProStudioIcons';
+import { IntelligencePlanSummary } from '../components/NorthStarIntelligence';
 import '../styles/ai-studio.css';
 
 export default function Pricing() {
@@ -28,6 +28,7 @@ export default function Pricing() {
   const gatewayEnabled = Boolean(catalog?.paymentGateway?.enabled);
 
   const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
+  const standardProTools = activeProTools.filter((feature) => feature.category !== 'ai');
   useProScrollAnimations(pageRef, [activeProTools.length]);
 
   const handleCheckout = async () => {
@@ -142,12 +143,13 @@ export default function Pricing() {
             </span>
           </div>
 
+          <IntelligencePlanSummary features={proFeatures} catalogLoaded={Boolean(catalog)} />
+
           <ul className="ns-upgrade-benefits">
-            {activeProTools.map((f) => {
-              const Icon = f.category === 'ai' ? getProFeatureIcon(f.key) : CheckCircle2;
+            {standardProTools.map((f) => {
               return (
                 <li key={f.key}>
-                  <Icon size={16} style={{ color: 'var(--saas-blue)', flexShrink: 0 }} />
+                  <CheckCircle2 size={16} style={{ color: 'var(--saas-blue)', flexShrink: 0 }} />
                   <span><strong style={{ color: 'var(--saas-heading)' }}>{f.name}</strong></span>
                 </li>
               );

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getProFeatureIcon } from '../components/ProStudioIcons';
-import { Crown, Download } from '../components/icons';
+import { CheckCircle2, Crown, Download } from '../components/icons';
 import { useAuth } from '../context/AuthContext';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
@@ -53,6 +53,7 @@ export default function AiTool({ tool }) {
   const [phase, setPhase] = useState('');
   const [failure, setFailure] = useState('');
   const [output, setOutput] = useState(null);
+  const [quizAnswers, setQuizAnswers] = useState({});
   const root = useRef(null);
   const resultRef = useRef(null);
   const request = useRef(null);
@@ -61,7 +62,7 @@ export default function AiTool({ tool }) {
   useProScrollAnimations(root, [allowed, loading]);
   useEffect(() => { document.title = meta.name + ' — NorthStar Pro'; }, [meta]);
   useEffect(() => {
-    setOutput(null); setFile(null); setFailure(''); setPhase('');
+    setOutput(null); setFile(null); setFailure(''); setPhase(''); setQuizAnswers({});
     return () => { request.current?.abort(); request.current = null; };
   }, [user?.id, allowed]);
   useEffect(() => {
@@ -74,6 +75,7 @@ export default function AiTool({ tool }) {
     const controller = new AbortController();
     request.current = controller;
     setPhase('uploading'); setFailure(''); setOutput(null);
+    setQuizAnswers({});
     const form = new FormData();
     form.append('files', file);
     if (meta.choices) form.append(tool === 'mcq' ? 'difficulty' : 'style', choice);
@@ -130,12 +132,55 @@ export default function AiTool({ tool }) {
           <button className="ns-btn-pro ns-btn-pro--sm" onClick={() => downloadBlob(new Blob([asText(sections)], { type: 'text/plain;charset=utf-8' }), file.name.replace(/\.pdf$/i, '') + '-' + tool + '.txt')}><Download size={14} /> Download .txt</button>
         </div></div>
         {output.emptyPages > 0 && <p className="ai-hint">Pages without readable text were skipped ({output.emptyPages}).</p>}
-        {sections.map((s, i) => <section key={i}>
+        {tool === 'mcq' ? (
+          <>
+            <p className="ai-quiz-score" role="status">
+              {Object.keys(quizAnswers).length === output.result.questions.length
+                ? `Quiz complete · ${Object.entries(quizAnswers).filter(([index, answer]) => answer === output.result.questions[index].answer.charCodeAt(0) - 65).length} / ${output.result.questions.length} correct`
+                : `${Object.keys(quizAnswers).length} of ${output.result.questions.length} answered`}
+            </p>
+            {output.result.questions.map((question, questionIndex) => {
+              const selected = quizAnswers[questionIndex];
+              const correctIndex = question.answer.charCodeAt(0) - 65;
+              return (
+                <section className="ai-quiz-question" key={questionIndex}>
+                  <h3>{questionIndex + 1}. {question.question}</h3>
+                  <div className="ai-quiz-options" role="group" aria-label={`Answers for question ${questionIndex + 1}`}>
+                    {question.options.map((option, optionIndex) => {
+                      const correct = optionIndex === correctIndex;
+                      const chosen = selected === optionIndex;
+                      return (
+                        <button
+                          type="button"
+                          className={`ai-quiz-option${selected !== undefined && correct ? ' ai-quiz-option--correct' : ''}${chosen && !correct ? ' ai-quiz-option--incorrect' : ''}`}
+                          key={optionIndex}
+                          aria-pressed={chosen}
+                          disabled={selected !== undefined}
+                          onClick={() => setQuizAnswers((answers) => ({ ...answers, [questionIndex]: optionIndex }))}
+                        >
+                          <span className="ai-quiz-option__letter">{String.fromCharCode(65 + optionIndex)}</span>
+                          <span>{option}</span>
+                          {selected !== undefined && correct && <CheckCircle2 size={17} aria-label="Correct answer" />}
+                          {chosen && !correct && <span className="ai-quiz-option__wrong" aria-label="Your answer was incorrect">×</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {selected !== undefined && (
+                    <div className={`ai-quiz-feedback${selected === correctIndex ? ' ai-quiz-feedback--correct' : ' ai-quiz-feedback--incorrect'}`} role="status">
+                      <strong>{selected === correctIndex ? 'Correct' : 'Not quite'}</strong>
+                      <p>{question.explanation}</p>
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </>
+        ) : sections.map((s, i) => <section key={i}>
           {s.title && <h3>{s.title}</h3>}
           {s.bullets && <ul>{s.bullets.map((b, j) => <li key={j}>{b}</li>)}</ul>}
-          {s.choices && <ol className="ai-choices">{s.choices.map((c, j) => <li key={j}>{c}</li>)}</ol>}
           {s.terms && <dl>{s.terms.map((t, j) => <div key={j}><dt>{t.term}</dt><dd>{t.definition}</dd></div>)}</dl>}
-          {s.answer && <strong>{s.answer}</strong>}{s.text && <p>{s.text}</p>}
+          {s.text && <p>{s.text}</p>}
         </section>)}
       </article>}
     </div>

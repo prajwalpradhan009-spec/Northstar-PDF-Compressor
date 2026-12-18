@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader } from '../components/Loader';
+import NorthStarIntelligence from '../components/NorthStarIntelligence';
 import { PlanBadge, SubscriptionStatusBanner } from '../components/SubscriptionBadges';
 import { getProFeatureIcon } from '../components/ProStudioIcons';
 import { useAuth } from '../context/AuthContext';
@@ -46,7 +47,7 @@ const INLINE_PDF_TOOLS = [
 
 export default function ProTools() {
   const { isAuthenticated, isVerified, loading: authLoading } = useAuth();
-  const { isPro, proFeatures, openUpgradeModal } = useSubscription();
+  const { catalog, isPro, proFeatures, openUpgradeModal } = useSubscription();
   const { success, error } = useToast();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -70,7 +71,9 @@ export default function ProTools() {
   }, []);
 
   const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
-  const studioCards = proFeatures.length ? activeProTools : INLINE_PDF_TOOLS;
+  const studioCards = proFeatures.length
+    ? activeProTools.filter((feature) => feature.category !== 'ai')
+    : INLINE_PDF_TOOLS;
   useProScrollAnimations(pageRef, [authLoading, studioCards.length]);
 
   const activeTool = INLINE_PDF_TOOLS.find((t) => t.key === activeKey) || INLINE_PDF_TOOLS[0];
@@ -90,6 +93,22 @@ export default function ProTools() {
     if (feat.route) {
       navigate(feat.route);
     }
+  };
+
+  const handleAiOpen = (feature) => {
+    if (!isAuthenticated) {
+      navigate('/signin', { state: { from: feature.route } });
+      return;
+    }
+    if (!isVerified) {
+      navigate('/verify-email');
+      return;
+    }
+    if (isPro && feature.implemented && feature.enabled && feature.route) {
+      navigate(feature.route);
+      return;
+    }
+    openUpgradeModal(feature);
   };
 
   const handleRun = async (event) => {
@@ -260,6 +279,15 @@ export default function ProTools() {
         })}
       </div>
 
+      <NorthStarIntelligence
+        features={proFeatures}
+        catalogLoaded={Boolean(catalog)}
+        isPro={isPro}
+        isVerified={isVerified}
+        onUnlock={openUpgradeModal}
+        onOpen={handleAiOpen}
+      />
+
       {/* PDF Workbench */}
       <section
         id="pro-pdf-workbench"
@@ -301,6 +329,7 @@ export default function ProTools() {
                 id="pro-pdf-file"
                 type="file"
                 accept="application/pdf,.pdf"
+                style={{ maxWidth: '100%', minWidth: 0 }}
                 disabled={!isPro || busy}
                 onChange={(e) => setFile(e.target.files?.[0] || null)}
               />

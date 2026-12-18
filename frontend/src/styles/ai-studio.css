@@ -31,9 +31,30 @@
 .ai-result dd { margin: 0 0 8px; }
 .ai-choices { padding: 0; list-style: none; }
 .ai-choices li { background: #f4f7fb; margin: 5px 0; padding: 7px 12px; border-radius: 6px; }
+.ai-quiz-score { display: inline-flex; margin: 18px 0 0; padding: 7px 11px; border: 1px solid #c8d8ec; border-radius: 999px; color: #284e80; background: #f2f7fd; font-size: .82rem; font-weight: 700; }
+.ai-quiz-question { margin-top: 20px; padding: 17px; border: 1px solid #dce5ef; border-radius: 13px; background: #fbfcfe; }
+.ai-quiz-question h3 { margin: 0 0 13px; font-size: 1rem; }
+.ai-quiz-options { display: grid; gap: 8px; }
+.ai-quiz-option { display: flex; width: 100%; min-width: 0; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #d8e1ec; border-radius: 9px; color: #25364c; background: #fff; cursor: pointer; font: inherit; text-align: left; transition: background 250ms ease, border-color 250ms ease, color 250ms ease, transform 250ms ease; }
+.ai-quiz-option:hover:not(:disabled), .ai-quiz-option:focus-visible { border-color: #7096c6; background: #f3f7fc; }
+.ai-quiz-option:focus-visible { outline: 3px solid rgba(36, 88, 211, .3); outline-offset: 2px; }
+.ai-quiz-option:disabled { cursor: default; }
+.ai-quiz-option--correct { border-color: #5da785; color: #14573a; background: #effaf4; }
+.ai-quiz-option--incorrect { border-color: #d58a8a; color: #872e37; background: #fff4f3; }
+.ai-quiz-option__letter { display: grid; width: 24px; height: 24px; flex: 0 0 24px; place-items: center; border: 1px solid #c7d3e2; border-radius: 50%; color: #415772; font-size: .8rem; font-weight: 750; }
+.ai-quiz-option--correct .ai-quiz-option__letter { border-color: #5da785; color: #14573a; }
+.ai-quiz-option--incorrect .ai-quiz-option__letter { border-color: #d58a8a; color: #872e37; }
+.ai-quiz-option > svg { flex: 0 0 auto; margin-left: auto; }
+.ai-quiz-option__wrong { margin-left: auto; font-size: 1.2rem; line-height: 1; }
+.ai-quiz-feedback { margin-top: 12px; padding: 12px; border-left: 3px solid #d58a8a; border-radius: 0 8px 8px 0; color: #68323a; background: #fff4f3; }
+.ai-quiz-feedback--correct { border-color: #5da785; color: #14573a; background: #effaf4; }
+.ai-quiz-feedback p { margin: 5px 0 0; }
 .ns-plan-comparison { margin-block: 30px; color: #23344b; }
 .ns-plan-comparison table { width: 100%; border-collapse: collapse; background: white; font-size: .93rem; }
 .ns-plan-comparison th, .ns-plan-comparison td { padding: 10px; border-bottom: 1px solid #d8e0e9; text-align: left; }
 .ns-plan-comparison thead { background: #1c2d49; color: white; }
 .ns-plan-comparison tbody th { font-weight: 550; }
-@media (prefers-reduced-motion: reduce) { .ai-progress .spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ai-progress .spinner { animation: none; }
+  .ai-quiz-option { transition: none; }
+}
