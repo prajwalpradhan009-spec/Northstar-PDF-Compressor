@@ -1,18 +1,29 @@
-import Reveal from './Reveal';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
 const WORDMARK_LETTERS = 'NORTHSTAR'.split('');
 
 export default function Footer() {
   const year = new Date().getFullYear();
+  const mark = useRef(null);
+  useEffect(() => {
+    const element = mark.current;
+    const observer = new IntersectionObserver(([entry]) => {
+      element.classList.toggle('is-in', entry.isIntersecting);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <footer className="footer" data-surface="black">
-      <Reveal variant="wordmark-mask" className="footer-wordmark" aria-hidden="true">
+      <div ref={mark} className="footer-wordmark" aria-hidden="true">
         {WORDMARK_LETTERS.map((letter, index) => (
-          <span className="footer-wordmark-letter" key={`${letter}-${index}`}>{letter}</span>
+          <span className="footer-wordmark-letter" style={{ '--order': index }} key={`${letter}-${index}`}>
+            <span className="footer-letter-wave"><span className="footer-glyph">{letter}</span></span>
+          </span>
         ))}
-      </Reveal>
+      </div>
       <div className="footer-inner">
         <div className="footer-brand">
           <img className="footer-logo" src="/logo-128.png" alt="" width="56" height="56" />

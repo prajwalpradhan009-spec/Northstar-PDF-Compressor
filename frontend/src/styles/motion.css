@@ -72,7 +72,6 @@
   .feature-list article > svg { transition: transform .22s; }
   .pointer-motion .feature-list article:hover > svg { transform: rotate(-3deg) translateY(-2px); }
 
-  body:not(:has(.editorial-home)) .footer-wordmark.is-in { animation: footer-rise .36s ease-out; }
   #main:is([data-route="/signin"],[data-route="/sign-in"]) .auth-form-panel > div,
   #main:is([data-route="/image-compress"],[data-route="/image-compressor"]) .ic-intro { animation: horizontal .28s ease-out; }
   #main:is([data-route="/signup"],[data-route="/sign-up"]) .auth-form-panel > div { animation: vertical .3s ease-out; }
@@ -81,182 +80,79 @@
   #main[data-route="/dashboard"] .slide-up { transition-duration: .3s; }
 }
 @keyframes horizontal { from { transform: translateX(-18px); opacity: .35; } }
-@keyframes footer-rise { from { transform: translateY(14px); opacity: .35; } }
-@keyframes footer-letter-jump {
-  0%, 100% { transform:translateY(0) scale(1); }
-  18% { transform:translateY(3px) scaleX(1.1) scaleY(.82); }
-  42% { transform:translateY(-34px) scaleX(.94) scaleY(1.04); }
-  62% { transform:translateY(-25px) scaleX(1.02) scaleY(.98); }
-  80% { transform:translateY(-30px) scaleY(1.01); }
-}
-@keyframes footer-letter-neighbor {
-  0%, 100% { transform:translateY(0) scale(1); }
-  38% { transform:translateY(-9px) scaleX(1.03) scaleY(1.02); }
-  64% { transform:translateY(-6px) scaleX(.99) scaleY(.99); }
-  82% { transform:translateY(-8px) scale(1); }
-}
-@keyframes recede { to { transform: scale(.97); } }
+@keyframes vertical { from { transform: translateY(10px); opacity: .55; } }
+@keyframes expand { from { transform: scale(.98); opacity: .55; } }
+/* Home motion is enabled after its observers are attached. */
 
-@supports (timeline-scope: --cover) and (animation-range: entry-crossing 0% entry-crossing 100%) {
-  .native-timelines { timeline-scope: --pdf-entry, --feature-entry; }
-  .native-timelines #pdf-tools { view-timeline: --pdf-entry block; }
-  .native-timelines #about { view-timeline: --feature-entry block; }
-  .native-timelines :is(#pdf-tools, #about) { view-timeline-inset: var(--header-height) 0; }
-  .native-timelines [data-overlap] .chapter-stage > div {
-    animation: recede linear both; animation-timeline: --pdf-entry;
-    animation-range: entry-crossing 0% entry-crossing 100%;
+.hero-word { display: inline-block; }
+html.lenis { scroll-behavior: auto; }
+.motion-ready {
+  --text-time: .92s;
+  --image-time: 1s;
+  --card-time: .68s;
+  --step: 75ms;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  --shift: 28px;
+}
+.motion-ready .hero-word {
+  animation: word-enter var(--text-time) var(--ease) backwards;
+  animation-delay: calc(var(--order) * var(--step));
+}
+.motion-ready .ed-hero :is(.ed-lead, .ed-actions) {
+  animation: ink-enter var(--card-time) ease-out .2s backwards;
+}
+.motion-ready .ed-hero .ed-actions { animation-delay: .3s; }
+@keyframes word-enter { from { transform: translateY(105%); } }
+@keyframes ink-enter { from { opacity: .12; } }
+
+/* Masks belong to the heading or the preview. Controls retain full hit areas. */
+.motion-ready :is(#pdf-tools, #faq, #image-tools, #about, .ed-cta) .line-mask > span {
+  transition: transform var(--text-time) var(--ease);
+}
+.motion-ready .display-type .line-mask:nth-child(2) > span { transition-delay: var(--step); }
+.motion-ready :is(#pdf-tools, #faq) .display-type:not(.at-rest) .line-mask > span { transform: translateY(105%); }
+.motion-ready :is(#image-tools, #about) .display-type:not(.at-rest) .line-mask > span { transform: translateX(var(--shift)); }
+.motion-ready .study-picture::after {
+  content: ''; position: absolute; inset: -1px; pointer-events: none;
+  background: var(--surface); transform-origin: right;
+  transition: transform var(--image-time) var(--ease);
+}
+.motion-ready .study-picture:is(.at-rest, :focus-within)::after { transform: scaleX(0); }
+.motion-ready .resize-frame { transition: scale var(--image-time) var(--ease); }
+.motion-ready .resize-frame:not(.at-rest) { scale: .92; }
+.motion-ready .resize-frame i {
+  transition: scale var(--card-time) var(--ease), opacity var(--card-time) ease-out;
+  transition-delay: calc(var(--order, 0) * var(--step));
+}
+.resize-frame i:nth-of-type(2), .feature-list article:nth-child(2), .engine-list > div:nth-child(2) { --order: 1; }
+.resize-frame i:nth-of-type(3), .feature-list article:nth-child(3), .engine-list > div:nth-child(3) { --order: 2; }
+.resize-frame i:nth-of-type(4) { --order: 3; }
+.motion-ready .resize-frame:not(.at-rest) i { scale: .6; opacity: 0; }
+.motion-ready :is(.feature-list article, .engine-list > div > *) {
+  transition: transform var(--card-time) var(--ease), opacity var(--card-time) ease-out;
+  transition-delay: calc(var(--order, 0) * var(--step));
+}
+.motion-ready .feature-list article:not(.at-rest) { transform: translateY(14px); opacity: .55; }
+.motion-ready .engine-list > div:not(.at-rest) > * { transform: translateX(calc(-1 * var(--shift))); opacity: .5; }
+.motion-ready .ed-cta .display-type:not(.at-rest) .line-mask > span { transform: scale(.92); }
+.motion-ready .cta-arrow { transition: transform var(--image-time) var(--ease); }
+.motion-ready .cta-arrow:not(.at-rest) { transform: translateX(-12%) rotate(-12deg); }
+
+.footer-wordmark.is-in .footer-letter-wave {
+  display: block;
+  animation: footer-wave .78s cubic-bezier(.2,.82,.23,1) backwards;
+  animation-delay: calc(var(--order) * 65ms);
+}
+@keyframes footer-wave {
+  0% { opacity: .2; transform: translateY(.22em); }
+  55% { opacity: 1; transform: translateY(-.045em); }
+  77% { transform: translateY(.014em); }
+  100% { transform: none; }
+}
+@media (max-width: 900px), (max-height: 539px), (hover: none), (pointer: coarse) {
+  .motion-ready {
+    --text-time: .35s; --image-time: .4s; --card-time: .3s; --step: 24ms; --shift: 10px;
   }
-  .native-timelines #pdf-merger .merger-showcase { animation-timeline: --feature-entry; }
-  .native-timelines .pdf-folios i {
-    animation: document-entry linear backwards; animation-timeline: --pdf-entry;
-    animation-range: entry-crossing 8% entry-crossing 85%;
-  }
-  .native-timelines .pdf-folios i:nth-child(2) { animation-range-start: entry-crossing 16%; }
-  .native-timelines .pdf-folios i:last-child { animation-range-start: entry-crossing 24%; }
-}
-
-@keyframes hero-stagger {
-  from { opacity: 0; transform: translateY(24px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-@keyframes scroll-left {
-  from { opacity: 0; transform: translateX(-36px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-@keyframes merge-card-rise {
-  from { opacity: 0; transform: translateY(42px) scale(.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes resize-curtain {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
-}
-@keyframes resize-preview {
-  from { opacity: 0; transform: scale(.85); }
-  to { opacity: 1; transform: scale(1); }
-}
-@keyframes files-tilt {
-  from { opacity: 0; transform: perspective(900px) translateY(36px) rotateX(20deg); }
-  to { opacity: 1; transform: perspective(900px) translateY(0) rotateX(0); }
-}
-@keyframes engine-left {
-  from { opacity: 0; transform: translateX(-42px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-@keyframes engine-right {
-  from { opacity: 0; transform: translateX(42px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-@keyframes underline-draw {
-  from { width: 0; }
-  to { width: 100%; }
-}
-@keyframes faq-arrive {
-  from { opacity: 0; transform: scale(.97) translateY(18px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-@keyframes cta-zoom {
-  from { opacity: 0; transform: scale(.8) skewX(-5deg); }
-  to { opacity: 1; transform: scale(1) skewX(0); }
-}
-@keyframes footer-wipe {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
-}
-@keyframes footer-links-arrive {
-  from { opacity: 0; transform: translateY(18px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@supports (animation-timeline: view()) and (animation-range: entry 0% entry 100%) {
-  @media (prefers-reduced-motion: no-preference) {
-    .ed-hero .ed-label,
-    .ed-hero .display-type .line-mask > span,
-    .ed-hero .ed-lead,
-    .ed-hero .ed-actions,
-    .ed-hero .assembly-figure {
-      animation: hero-stagger .65s cubic-bezier(.18,.76,.24,1) both;
-    }
-    .ed-hero .display-type .line-mask:nth-child(1) > span { animation-delay: 150ms; }
-    .ed-hero .display-type .line-mask:nth-child(2) > span { animation-delay: 300ms; }
-    .ed-hero .ed-lead { animation-delay: 450ms; }
-    .ed-hero .ed-actions { animation-delay: 600ms; }
-    .ed-hero .assembly-figure { animation-delay: 750ms; }
-
-    .ed-pdf .ed-label,
-    .ed-pdf .display-type .line-mask > span,
-    .ed-pdf .ed-lead {
-      animation: scroll-left linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-    .ed-pdf .pdf-tool-card {
-      animation: merge-card-rise linear both;
-      animation-timeline: view(block);
-      animation-range: entry 10% entry 100%;
-    }
-
-    #image-resizer .display-type .line-mask > span {
-      animation: resize-curtain linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-    #image-resizer .resize-board {
-      animation: resize-preview linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 90%;
-    }
-
-    .merger-showcase .ed-copy,
-    .merger-showcase .document-stack {
-      animation: files-tilt linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-
-    #security .engine-list > div {
-      animation: engine-left linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-    #security .engine-list > div:nth-child(even) { animation-name: engine-right; }
-    #security .ed-text-link {
-      position: relative;
-      border-bottom: 0;
-    }
-    #security .ed-text-link::after {
-      content: '';
-      position: absolute;
-      inset: auto 0 0;
-      height: 1px;
-      background: currentColor;
-      animation: underline-draw linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-
-    .faq-showcase .faq-item {
-      animation: faq-arrive linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-
-    .ed-cta > div:first-child,
-    .ed-cta .cta-arrow {
-      animation: cta-zoom linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-
-    body:has(.editorial-home) .footer-wordmark {
-      animation: footer-wipe linear both;
-      animation-timeline: view(block);
-      animation-range: entry 0% entry 100%;
-    }
-    body:has(.editorial-home) .footer-links {
-      animation: footer-links-arrive linear both;
-      animation-timeline: view(block);
-      animation-range: entry 10% entry 100%;
-    }
-  }
+  .motion-ready .ed-hero :is(.ed-lead, .ed-actions) { animation-delay: .08s; }
+  .footer-wordmark.is-in .footer-letter-wave { animation-duration: .35s; animation-delay: calc(var(--order) * 12ms); }
 }

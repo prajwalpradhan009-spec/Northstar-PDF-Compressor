@@ -6,6 +6,7 @@ import Footer from './components/Footer';
 import ToastViewport from './components/ToastViewport';
 
 import { enablePointerMotion } from './lib/pointerMotion';
+import { enableSmoothScroll, navigateScroll } from './lib/smoothScroll';
 const Home = lazy(() => import('./pages/Home'));
 const PdfMerger = lazy(() => import('./pages/PdfMerger'));
 const ImageCompressor = lazy(() => import('./pages/ImageCompressor'));
@@ -27,14 +28,7 @@ function ScrollManager() {
   const { pathname, hash, key } = useLocation();
 
   useLayoutEffect(() => {
-    if (hash) {
-      const target = document.getElementById(hash.slice(1));
-      if (target) {
-        target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
-        return;
-      }
-    }
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    navigateScroll(document.getElementById(hash.slice(1)));
   }, [pathname, hash, key]);
 
   return null;
@@ -42,7 +36,8 @@ function ScrollManager() {
 
 export default function App() {
   const { pathname } = useLocation();
-  useEffect(enablePointerMotion, [pathname]);
+  useLayoutEffect(enableSmoothScroll, []);
+  useEffect(enablePointerMotion, []);
   return (
     <>
       <a className="skip-link" href="#main">Skip to main content</a>

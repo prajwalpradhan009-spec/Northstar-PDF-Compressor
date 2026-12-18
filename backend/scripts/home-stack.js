@@ -13,7 +13,12 @@ async function checkTransitions() {
   const check = (ok, message) => { if (!ok) throw new Error(message); };
   const paint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const surfaceAt = y => document.elementFromPoint(innerWidth / 2, y)?.closest('[data-surface]')?.dataset.surface;
-  const scale = panel => new DOMMatrix(getComputedStyle(panel.querySelector('.chapter-stage > div')).transform).a;
+  const scale = panel => {
+    const artwork = panel.querySelector('.assembly-figure, .document-stack');
+    return artwork ? new DOMMatrix(getComputedStyle(artwork).transform).a : 1;
+  };
+  const settle = panel => panel.hasAttribute('data-overlap')
+    ? new Promise(resolve => setTimeout(resolve, 850)) : paint();
   const boundaries = panels.map(panel => panel.getBoundingClientRect().top + scrollY);
   for (const indices of [panels.keys(), [...panels.keys()].reverse()]) {
     for (const i of indices) {
@@ -22,16 +27,17 @@ async function checkTransitions() {
       if (i > 0) {
         const prev = panels[i - 1];
         window.scrollTo({ top: boundaries[i] - (innerHeight + header) / 2, behavior: 'instant' });
-        await paint();
+        await settle(current.hasAttribute('data-overlap') ? current : prev);
         check(surfaceAt(header + 12) === prev.dataset.surface, name + ' covers its predecessor');
         check(surfaceAt(innerHeight - 12) === name, name + ' visible below seam');
         const expectedScale = prev.hasAttribute('data-overlap') ? .985 : 1;
         check(Math.abs(scale(prev) - expectedScale) < .003, name + ' midpoint scale ' + scale(prev));
-        if (i < panels.length - 1) check(scale(current) === 1, name + ' incoming scale');
+        if (i < panels.length - 1) check(Math.abs(scale(current) - 1) < .001, name + ' incoming scale ' + scale(current));
         check(nav.dataset.tone === prev.dataset.surface, name + ' midpoint nav tone');
       }
       window.scrollTo({ top: boundaries[i] - header, behavior: 'instant' });
-      await paint();
+      if (i > 0) await settle(panels[i - 1]);
+      else await paint();
       check(surfaceAt(header + 2) === name, name + ' visible under header');
       check(nav.dataset.tone === name, name + ' active nav tone ' + nav.dataset.tone);
       if (i > 0) {
@@ -51,6 +57,8 @@ async function checkTransitions() {
 // Trace a fixed-duration round trip on the production page. Frame intervals
 // measure animation callback cadence on this host, not physical display FPS.
 async function profileScroll(cdp) {
+  const rate = process.argv.includes('--normal-cpu') ? 1 : 4;
+  const wheel = process.argv.includes('--wheel-profile');
   const events = [];
   let finish;
   const done = new Promise(resolve => { finish = resolve; });
@@ -60,10 +68,10 @@ async function profileScroll(cdp) {
     if (message.method === 'Tracing.tracingComplete') finish();
   };
   cdp.ws.addEventListener('message', collect);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate });
   try {
     await cdp.send('Tracing.start', { categories: 'devtools.timeline,toplevel,benchmark', transferMode: 'ReportEvents' });
-    const cadence = await cdp.eval(`new Promise(resolve => {
+    const sampling = cdp.eval(`new Promise(resolve => {
       const max = document.documentElement.scrollHeight - innerHeight;
       const intervals = [];
       let longTasks = 0;
@@ -75,8 +83,8 @@ async function profileScroll(cdp) {
         if (last !== undefined) intervals.push(now - last);
         last = now;
         const progress = Math.min(1, (now - start) / 4800);
-        scrollTo({top: max * (1 - Math.abs(2 * progress - 1)), behavior: 'instant'});
-        if (progress < 1) return requestAnimationFrame(step);
+        if (!${wheel}) scrollTo({top: max * (1 - Math.abs(2 * progress - 1)), behavior: 'instant'});
+        if (${wheel} ? !window.wheelFinished : progress < 1) return requestAnimationFrame(step);
         intervals.sort((a, b) => a - b);
         longTasks += observer.takeRecords().length;
         observer.disconnect();
@@ -85,6 +93,19 @@ async function profileScroll(cdp) {
       }
       requestAnimationFrame(step);
     })`);
+    if (wheel) {
+      const distance = await cdp.eval('document.documentElement.scrollHeight - innerHeight');
+      for (const direction of [1, -1]) {
+        for (let i = 0; i < 30; i++) {
+          await cdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 35, y: 380,
+            deltaX: 0, deltaY: direction * Math.ceil(distance / 30) });
+          await sleep(44);
+        }
+        await cdp.waitFor(direction > 0 ? 'scrollY >= ' + (distance - 2) : 'scrollY <= 2', 'wheel sweep');
+      }
+      await cdp.eval('window.wheelFinished = true');
+    }
+    const cadence = await sampling;
     await cdp.send('Tracing.end');
     await done;
     const main = events.find(e => e.name === 'thread_name' && e.args.name === 'CrRendererMain'
@@ -92,7 +113,7 @@ async function profileScroll(cdp) {
     assert.ok(main, 'trace contains a renderer main thread');
     const renderer = events.filter(e => e.pid === main?.pid && e.tid === main?.tid);
     const layouts = renderer.filter(e => e.name === 'Layout' && e.ph === 'X');
-    console.log('4x CPU scroll trace', JSON.stringify({ ...cadence, layouts: layouts.length,
+    console.log(rate + 'x CPU ' + (wheel ? 'wheel' : 'scripted') + ' trace', JSON.stringify({ ...cadence, layouts: layouts.length,
       layoutMs: Math.round(layouts.reduce((sum, e) => sum + e.dur, 0) / 1000),
       droppedFrameEvents: events.filter(e => e.name === 'DroppedFrame').length }));
   } finally {
@@ -132,20 +153,15 @@ async function run() {
     const viewport = (width, height, mobile = false) => cdp.send('Emulation.setDeviceMetricsOverride', { width, height, mobile, deviceScaleFactor: 1 });
     const motion = value => cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
     const click = selector => cdp.eval('document.querySelector(' + JSON.stringify(selector) + ').click()');
-    const aligned = id => cdp.waitFor('Math.abs(document.querySelector(' + JSON.stringify(id) + ').getBoundingClientRect().top - document.querySelector(".studio-nav").offsetHeight) < 2', id + ' aligned');
+    const aligned = id => cdp.waitFor('!document.documentElement.classList.contains("lenis-smooth") && Math.abs(document.querySelector(' + JSON.stringify(id) + ')?.getBoundingClientRect().top - document.querySelector(".studio-nav").offsetHeight) < 2', id + ' aligned');
     const mobileProfile = process.argv.includes('--mobile-profile');
-    if (process.argv.includes('--fallback')) {
-      await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `
-        const originalSupports = CSS.supports.bind(CSS);
-        CSS.supports = (...args) => !String(args[0]).includes('timeline-scope') && originalSupports(...args);` });
-    }
     if (mobileProfile) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await viewport(mobileProfile ? 390 : 1366, mobileProfile ? 844 : 768, mobileProfile);
     await cdp.send('Page.navigate', { url: origin });
     await cdp.waitFor(mobileProfile ? "document.querySelector('.ed-hero')" : "document.querySelector('.is-stacking')", 'homepage mode');
     await cdp.eval('document.fonts.ready.then(() => true)');
     await sleep(700);
-    if (process.argv.includes('--profile-only') || mobileProfile) {
+    if (process.argv.includes('--profile-only') || process.argv.includes('--wheel-profile') || mobileProfile) {
       console.log('Initial load layout shift', await cdp.eval('window.initialShift'));
       return await profileScroll(cdp);
     }
@@ -173,8 +189,10 @@ async function run() {
       await cdp.waitFor("getComputedStyle(document.querySelector('.card-spotlight')).opacity > .9", 'card spotlight');
       await cdp.eval("document.querySelector('.footer').scrollIntoView({behavior:'instant'})");
       await sleep(900);
-      await hover('.footer-wordmark svg');
-      await cdp.waitFor("getComputedStyle(document.querySelector('.wordmark-light')).opacity > .9", 'wordmark illumination');
+      await hover('.footer-wordmark-letter:nth-child(4)');
+      await cdp.waitFor("getComputedStyle(document.querySelector('.footer-wordmark-letter:nth-child(4)')).color === 'rgb(255, 83, 26)' && getComputedStyle(document.querySelector('.footer-wordmark-letter:nth-child(3)')).color === 'rgb(255, 255, 255)'", 'active and neighboring letters');
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 5 });
+      await cdp.waitFor("getComputedStyle(document.querySelector('.footer-wordmark-letter:nth-child(4)')).color === 'rgb(133, 133, 133)'", 'wordmark restores gray');
     }
     await click('a[href="/#about"]');
     await aligned('#about');
@@ -208,14 +226,16 @@ async function run() {
       })()`);
       assert.deepEqual(overflow, [], 'overflow at ' + w + ': ' + overflow.join(', '));
       assert.equal(await cdp.eval("!!document.querySelector('.is-stacking')"), !touch, 'layout at ' + w);
-      const clipped = await cdp.eval("[...document.querySelectorAll('.line-mask')].filter(el => el.scrollWidth > el.clientWidth + 2).map(el => el.textContent)");
+      assert.equal(await cdp.eval("document.documentElement.classList.contains('lenis')"), !touch, 'desktop smoothing mode at ' + w);
+      // Compare the typeset line before its decorative entrance translation.
+      const clipped = await cdp.eval("[...document.querySelectorAll('.line-mask')].filter(el => el.firstElementChild.offsetWidth > el.clientWidth + 2).map(el => el.textContent)");
       assert.deepEqual(clipped, [], 'masked headings fit at ' + w);
       console.log('PASS viewport ' + w + ' × ' + h + (touch ? ' (emulated touch)' : ' (desktop)'));
     }
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await viewport(1366, 768);
     await motion('reduce');
-    await cdp.waitFor("!document.querySelector('.is-stacking') && !document.querySelector('.chapter-stage > div[style*=transform]')", 'reduced motion');
+    await cdp.waitFor("!document.querySelector('.is-stacking, .motion-ready, .lenis') && !document.querySelector('.assembly-figure[style*=transform]')", 'reduced motion');
     await motion('no-preference');
     await cdp.waitFor("document.querySelector('.is-stacking')", 'restored motion');
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
@@ -248,7 +268,8 @@ async function run() {
       return listeners;
     };
     await cdp.eval("scrollTo({top:0, behavior:'instant'})");
-    await sleep(1100);
+    const waitForIdleMotion = () => cdp.waitFor("!document.getAnimations().some(a => a.playState === 'running' && a.timeline === document.timeline)", 'time-driven motion settles');
+    await waitForIdleMotion();
     const initial = await bindings();
     const animationCount = await cdp.eval('document.getAnimations().length');
     for (let i = 0; i < 4; i++) {
@@ -258,11 +279,19 @@ async function run() {
       await cdp.waitFor("document.querySelector('.is-stacking')", 'return to homepage');
     }
     assert.deepEqual(await bindings(), initial, 'document/window listener counts after four route round trips');
-    await sleep(1100);
+    await waitForIdleMotion();
     assert.equal(await cdp.eval('document.getAnimations().length'), animationCount, 'animation count after four route round trips');
     assert.equal(await cdp.eval("document.getAnimations().filter(a => a.playState === 'running' && a.timeline === document.timeline).length"), 0, 'idle homepage has no time-driven animations');
     assert.deepEqual(exceptions, []);
     console.log('PASS all stack boundaries in both directions, scales, hit testing, navbar tones, route return, mobile anchors, touch scrolling, responsive layouts, reduced motion and listener cleanup');
+  } catch (error) {
+    if (cdp) console.error('Page state', await cdp.eval(`({
+      route: location.pathname + location.hash, position: scrollY, width: innerWidth,
+      mode: document.documentElement.className,
+      hovered: [...document.querySelectorAll(':hover')].slice(-3).map(el => el.className),
+      letters: [...document.querySelectorAll('.footer-wordmark-letter')].map(el => getComputedStyle(el).color)
+    })`));
+    throw error;
   } finally {
     cdp?.ws.close();
     chrome.kill();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import FileAssembly, { NorthStarMark } from '../components/FileAssembly';
 import { configureHome } from '../lib/homeMotion';
@@ -15,9 +15,11 @@ const faqs = [
 
 function Headline({ lines, hero = false }) {
   const Tag = hero ? 'h1' : 'h2';
-  return <Tag className="display-type">{lines.map(line => (
+  return <Tag className="display-type" aria-label={lines.join(' ')}>{lines.map((line, row) => (
     <span className="line-mask" key={line}><span>
-      {line}
+      {hero ? line.split(' ').map((word, index) => <Fragment key={word}>
+        {index > 0 && ' '}<span className="hero-word" style={{ '--order': row * 2 + index }}>{word}</span>
+      </Fragment>) : line}
     </span></span>
   ))}</Tag>;
 }
@@ -69,7 +71,7 @@ export default function Home() {
   const root = useRef(null);
   const [openFaq, setOpenFaq] = useState(0);
   const [target, setTarget] = useState('100kb');
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.title = 'NorthStar — Your files. Made simple.';
     return configureHome(root.current);
   }, []);

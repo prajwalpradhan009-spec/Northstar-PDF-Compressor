@@ -1,123 +1,39 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { desktopMotion } from './pointerMotion';
 
-gsap.registerPlugin(ScrollTrigger);
-
-function prefersReducedMotion() {
-  if (typeof window === 'undefined') return true;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
-function isTouchDevice() {
-  if (typeof window === 'undefined') return true;
-  return window.matchMedia('(hover: none), (pointer: coarse)').matches;
-}
-
-/**
- * Cinematic, GPU-friendly GSAP ScrollTrigger choreography for Pro Studio,
- * Roadmap, Pricing, and Dashboard sections (800–1100ms reveals).
- */
 export function useProScrollAnimations(containerRef, deps = []) {
-  useEffect(() => {
-    const root = containerRef?.current;
-    if (!root || prefersReducedMotion()) return undefined;
-
-    const ctx = gsap.context(() => {
-      // Masked heading reveals
-      const headings = root.querySelectorAll('[data-pro-reveal="heading"]');
-      headings.forEach((el) => {
-        gsap.fromTo(
-          el,
-          { y: 26, opacity: 0, clipPath: 'inset(0 0 100% 0)' },
-          {
-            y: 0,
-            opacity: 1,
-            clipPath: 'inset(0 0 0% 0)',
-            duration: 0.9,
-            ease: 'power3.out',
-            clearProps: 'clipPath,transform',
-            scrollTrigger: {
-              trigger: el,
-              start: 'top 90%',
-              once: true,
-            },
-          },
-        );
+  useLayoutEffect(() => {
+    const root = containerRef.current;
+    if (!root || navigator.connection?.saveData) return;
+    const media = gsap.matchMedia();
+    media.add({ motion: '(prefers-reduced-motion: no-preference)', desktop: desktopMotion }, ({ conditions }) => {
+      if (!conditions.motion) return;
+      gsap.registerPlugin(ScrollTrigger);
+      const desktop = conditions.desktop && !navigator.maxTouchPoints;
+      function enter(trigger, targets, vars) {
+        gsap.from(targets, {
+          ...vars, opacity: .65, duration: desktop ? .72 : .34, ease: 'power3.out',
+          scrollTrigger: { trigger, start: 'top 98%', once: true },
+          clearProps: 'transform,opacity',
+        });
+      }
+      const heading = '[data-pro-reveal="heading"]';
+      const grid = '[data-pro-grid], [data-roadmap-grid]';
+      root.querySelectorAll(heading).forEach(el => enter(el, el, { x: desktop ? -18 : -6 }));
+      root.querySelectorAll(grid).forEach(el => {
+        const cards = el.querySelectorAll('[data-pro-card], [data-roadmap-card]');
+        if (cards.length) enter(el, cards, { y: desktop ? 16 : 6, stagger: desktop ? .07 : .025 });
       });
-
-      // Staggered Pro Studio cards
-      const proGrids = root.querySelectorAll('[data-pro-grid]');
-      proGrids.forEach((grid) => {
-        const cards = grid.querySelectorAll('[data-pro-card]');
-        if (!cards.length) return;
-        gsap.fromTo(
-          cards,
-          { y: 28, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.85,
-            stagger: 0.065,
-            ease: 'power3.out',
-            clearProps: 'transform',
-            scrollTrigger: {
-              trigger: grid,
-              start: 'top 88%',
-              once: true,
-            },
-          },
-        );
+      root.querySelectorAll('[data-pro-section]').forEach(el => {
+        if (!el.querySelector(heading + ', ' + grid)) enter(el, el, {});
       });
-
-      // Staggered Roadmap cards (deep midnight section)
-      const roadmapGrids = root.querySelectorAll('[data-roadmap-grid]');
-      roadmapGrids.forEach((grid) => {
-        const cards = grid.querySelectorAll('[data-roadmap-card]');
-        if (!cards.length) return;
-        gsap.fromTo(
-          cards,
-          { y: 32, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.95,
-            stagger: 0.06,
-            ease: 'power3.out',
-            clearProps: 'transform',
-            scrollTrigger: {
-              trigger: grid,
-              start: 'top 88%',
-              once: true,
-            },
-          },
-        );
-      });
-
-      // Smooth section transitions
-      const sections = root.querySelectorAll('[data-pro-section]');
-      sections.forEach((sec) => {
-        gsap.fromTo(
-          sec,
-          { y: 24, opacity: 0 },
-          {
-            y: 0,
-            opacity: 1,
-            duration: 0.95,
-            ease: 'power2.out',
-            clearProps: 'transform',
-            scrollTrigger: {
-              trigger: sec,
-              start: 'top 90%',
-              once: true,
-            },
-          },
-        );
-      });
+      let live = true;
+      document.fonts?.ready.then(() => { if (live) ScrollTrigger.refresh(); });
+      return () => { live = false; };
     }, root);
-
-    return () => ctx.revert();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => media.revert();
   }, deps);
 }
 
@@ -127,9 +43,10 @@ export function useProScrollAnimations(containerRef, deps = []) {
  */
 export function useCardPointerFx() {
   const rafRef = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
   const onPointerMove = useCallback((event) => {
-    if (prefersReducedMotion() || isTouchDevice()) return;
+    if (!document.documentElement.classList.contains('pointer-motion') || event.pointerType === 'touch') return;
     const card = event.currentTarget;
     const clientX = event.clientX;
     const clientY = event.clientY;

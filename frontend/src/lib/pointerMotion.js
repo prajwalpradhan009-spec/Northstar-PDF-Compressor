@@ -1,3 +1,5 @@
+import gsap from 'gsap';
+
 export const desktopMotion = '(min-width: 901px) and (min-height: 540px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)';
 
 // One demand-driven frame draws every layer in the current hit area. Geometry
@@ -5,27 +7,26 @@ export const desktopMotion = '(min-width: 901px) and (min-height: 540px) and (ho
 function trackPointer() {
   const controller = new AbortController();
   const options = { passive: true, signal: controller.signal };
-  let area, box, layers, light, frame = 0, last = 0;
+  let area, box, layers, light, moving = false;
   let x, y, targetX, targetY;
 
   function release() {
     if (!area) return;
-    cancelAnimationFrame(frame);
-    frame = last = 0;
+    gsap.ticker.remove(draw);
+    moving = false;
     window.removeEventListener('scroll', release);
     area.classList.remove('pointer-active');
     layers.forEach(node => node.style.removeProperty('translate'));
     area = box = null;
   }
 
-  function draw(now) {
-    frame = 0;
+  function draw(time, delta) {
+    if (!area.isConnected) return release();
     box ??= area.getBoundingClientRect();
     if (!box.width || !box.height) return release();
     x ??= light ? targetX : box.left + box.width / 2;
     y ??= light ? targetY : box.top + box.height / 2;
-    const fraction = 1 - Math.exp(-Math.min(now - last || 16, 40) / 52);
-    last = now;
+    const fraction = 1 - Math.pow(.89, Math.min(delta, 50) / (1000 / 60));
     x += (targetX - x) * fraction;
     y += (targetY - y) * fraction;
     const px = (x - box.left) / box.width;
@@ -38,7 +39,10 @@ function trackPointer() {
       const svg = area instanceof SVGSVGElement;
       light.style.transform = 'translate(' + px * (svg ? 1000 : box.width) + 'px,' + py * (svg ? 170 : box.height) + 'px)';
     }
-    if (Math.abs(targetX - x) + Math.abs(targetY - y) > 0.15) frame = requestAnimationFrame(draw);
+    if (Math.abs(targetX - x) + Math.abs(targetY - y) <= 0.15) {
+      gsap.ticker.remove(draw);
+      moving = false;
+    }
   }
 
   function move(event) {
@@ -57,7 +61,10 @@ function trackPointer() {
     if (!area) return;
     targetX = event.clientX;
     targetY = event.clientY;
-    if (!frame) frame = requestAnimationFrame(draw);
+    if (!moving) {
+      moving = true;
+      gsap.ticker.add(draw);
+    }
   }
   document.addEventListener('pointermove', move, options);
   document.addEventListener('pointerout', event => { if (!event.relatedTarget) release(); }, options);

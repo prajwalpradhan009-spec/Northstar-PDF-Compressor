@@ -179,20 +179,22 @@ body, body:has(.ic-page) { background: var(--white); color: var(--ink); font-fam
   text-align:center;
   transform:translateY(0) scale(1);
   transform-origin:center bottom;
-  transition:color .18s ease-out;
+  transition:color .28s ease-out;
 }
-@media (hover:hover) and (pointer:fine) {
-  .footer-wordmark-letter:hover {
+.footer-glyph { display:block; transform-origin:center bottom; transition:transform .3s cubic-bezier(.16,1,.3,1); }
+.footer-letter-wave { display:block; pointer-events:none; }
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .pointer-motion .footer-wordmark-letter:hover {
     color:#FF531A;
-    animation:footer-letter-jump .58s cubic-bezier(.22,1,.36,1) both;
   }
-  .footer-wordmark-letter:hover + .footer-wordmark-letter,
-  .footer-wordmark-letter:has(+ .footer-wordmark-letter:hover) {
+  .pointer-motion .footer-wordmark-letter:hover .footer-glyph {
+    transform:translateY(-.14em);
+    transition-timing-function:linear(0,1.14 50%,.95 73%,1);
+  }
+  .pointer-motion .footer-wordmark-letter:hover + .footer-wordmark-letter,
+  .pointer-motion .footer-wordmark-letter:has(+ .footer-wordmark-letter:hover) {
     color:#FFFFFF;
-    animation:footer-letter-neighbor .48s cubic-bezier(.22,1,.36,1) both;
   }
-  .footer-wordmark-letter:hover + .footer-wordmark-letter { animation-delay:.04s; }
-  .footer-wordmark-letter:has(+ .footer-wordmark-letter:hover) { animation-delay:.08s; }
 }
 .footer .footer-inner { width:100%; max-width:none; padding:2rem 0 .7rem; }
 .footer .footer-brand strong,.footer .footer-note,.footer .footer-link { color:var(--white); }
