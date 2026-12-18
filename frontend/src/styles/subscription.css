@@ -1,7 +1,7 @@
 /* ==========================================================================
-   NORTHSTAR — ULTRA-MODERN SAAS PRO STUDIO, ROADMAP & PRICING SYSTEM
+   NORTHSTAR — ULTRA-MODERN SAAS PRO STUDIO & PRICING SYSTEM
    Sharp white cards, #F4F6FA canvas, #09090B headings, #334155 body,
-   #2458D3 primary actions, #EAA900 gold premium accents, #101820 roadmap.
+   #2458D3 primary actions, #EAA900 gold premium accents.
    ========================================================================== */
 
 :root {
@@ -23,10 +23,6 @@
   --saas-gold-border: #FDE68A;
   --saas-gold-ink: #7C5800;
 
-  --saas-midnight: #101820;
-  --saas-midnight-card: #16222E;
-  --saas-midnight-border: #263647;
-  --saas-midnight-text: #CBD5E1;
 }
 
 /* Override workspace canvas for Dashboard, Pro Studio, Pricing, Admin */
@@ -85,12 +81,6 @@
   background: #FEF3C7;
   color: #92400E;
   border: 1px solid #F59E0B;
-}
-
-.ns-plan-badge--soon {
-  background: rgba(234, 169, 0, 0.14);
-  color: #FCD34D;
-  border: 1px solid rgba(234, 169, 0, 0.55);
 }
 
 .ns-premium-pill {
@@ -397,148 +387,6 @@
   border-top: 1px solid #F1F5F9;
 }
 
-/* --- Deep Midnight Upcoming Features Roadmap Section (#101820) ------------ */
-
-.ns-roadmap-section {
-  background: var(--saas-midnight);
-  color: #FFFFFF;
-  border-radius: 22px;
-  padding: 36px 32px;
-  margin-top: 32px;
-  margin-bottom: 28px;
-  border: 1px solid #1E2D3D;
-}
-
-@media (max-width: 699px) {
-  .ns-roadmap-section {
-    padding: 24px 18px;
-  }
-}
-
-.ns-roadmap-section h2,
-.ns-roadmap-section h3 {
-  color: #FFFFFF !important;
-}
-
-.ns-roadmap-lead {
-  margin: 6px 0 0;
-  font-size: 0.94rem;
-  line-height: 1.55;
-  color: var(--saas-midnight-text);
-  max-width: 64ch;
-}
-
-.ns-roadmap-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 24px;
-  align-items: stretch;
-}
-
-@media (max-width: 1099px) {
-  .ns-roadmap-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 699px) {
-  .ns-roadmap-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.ns-roadmap-card {
-  --mx: 50%;
-  --my: 50%;
-  --rx: 0deg;
-  --ry: 0deg;
-
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: 100%;
-  padding: 22px;
-  border-radius: 16px;
-  background: var(--saas-midnight-card);
-  border: 1px solid var(--saas-midnight-border);
-  overflow: hidden;
-  backface-visibility: hidden;
-  transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 240ms ease;
-}
-
-.ns-roadmap-card::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    280px circle at var(--mx) var(--my),
-    rgba(234, 169, 0, 0.14),
-    transparent 68%
-  );
-  transition: opacity 240ms ease;
-}
-
-.ns-roadmap-card:hover {
-  border-color: rgba(234, 169, 0, 0.65);
-}
-
-.ns-roadmap-card:hover::after {
-  opacity: 1;
-}
-
-.ns-roadmap-card__icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(234, 169, 0, 0.12);
-  color: #FCD34D;
-  border: 1px solid rgba(234, 169, 0, 0.35);
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ns-roadmap-card[data-category="pdf"]:hover .ns-roadmap-card__icon {
-  transform: rotate(-6deg) scale(1.08);
-}
-
-.ns-roadmap-card[data-category="ai"]:hover .ns-roadmap-card__icon {
-  transform: rotate(8deg) scale(1.1);
-}
-
-.ns-roadmap-card__title {
-  margin: 14px 0 6px;
-  font-size: 1rem;
-  font-weight: 700;
-  color: #FFFFFF;
-}
-
-.ns-roadmap-card__desc {
-  margin: 0;
-  font-size: 0.86rem;
-  line-height: 1.5;
-  color: var(--saas-midnight-text);
-}
-
-.ns-roadmap-card__foot {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #223040;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.78rem;
-  color: #94A3B8;
-}
-
 /* --- Status Banner & White Cards ------------------------------------------ */
 
 .ns-status-banner {
@@ -715,12 +563,8 @@
 
 @media (hover: none), (pointer: coarse) {
   .ns-pro-card,
-  .ns-roadmap-card {
-    transform: none !important;
-  }
   .ns-pro-card::after,
-  .ns-pro-card::before,
-  .ns-roadmap-card::after {
+  .ns-pro-card::before {
     display: none;
   }
   .ns-btn-pro {
@@ -730,9 +574,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ns-pro-card,
-  .ns-roadmap-card,
   .ns-pro-card__icon,
-  .ns-roadmap-card__icon,
   .ns-btn-pro {
     transition: none !important;
     transform: none !important;

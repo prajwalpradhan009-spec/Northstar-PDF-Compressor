@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Loader } from '../components/Loader';
-import { PlanBadge, SubscriptionStatusBanner, UpcomingRoadmapSection } from '../components/SubscriptionBadges';
+import { PlanBadge, SubscriptionStatusBanner } from '../components/SubscriptionBadges';
 import { getProFeatureIcon } from '../components/ProStudioIcons';
 import { useAuth } from '../context/AuthContext';
 import { useSubscription } from '../context/SubscriptionContext';
@@ -71,9 +71,7 @@ export default function ProTools() {
 
   const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
   const studioCards = proFeatures.length ? activeProTools : INLINE_PDF_TOOLS;
-  const roadmapTools = proFeatures.filter((f) => !f.implemented);
-
-  useProScrollAnimations(pageRef, [authLoading, studioCards.length, roadmapTools.length]);
+  useProScrollAnimations(pageRef, [authLoading, studioCards.length]);
 
   const activeTool = INLINE_PDF_TOOLS.find((t) => t.key === activeKey) || INLINE_PDF_TOOLS[0];
   const catalogMeta = proFeatures.find((f) => f.key === activeKey);
@@ -429,9 +427,6 @@ export default function ProTools() {
           </div>
         </form>
       </section>
-
-      {/* Deep Midnight Upcoming Features Roadmap */}
-      <UpcomingRoadmapSection tools={roadmapTools} />
     </div>
   );
 }

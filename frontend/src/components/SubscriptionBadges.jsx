@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useCardPointerFx } from '../lib/proMotion';
 import { formatDate } from '../lib/format';
-import { ArrowRight, Crown, Lock, Sparkle } from './icons';
+import { ArrowRight, Crown, Lock } from './icons';
 import { getProFeatureIcon } from './ProStudioIcons';
 
 export function PlanBadge({ subscription }) {
@@ -21,7 +21,6 @@ export function PlanBadge({ subscription }) {
       </span>
     );
   }
-
   if (status === 'PRO_EXPIRED') {
     return <span className="ns-plan-badge ns-plan-badge--warn">Pro Expired</span>;
   }
@@ -66,7 +65,6 @@ export function SubscriptionStatusBanner() {
     </div>
   );
 }
-
 export function ProToolCard({ feature }) {
   const { isPro, openUpgradeModal } = useSubscription();
   const pointerFx = useCardPointerFx();
@@ -139,64 +137,5 @@ export function ProToolCard({ feature }) {
         )}
       </div>
     </article>
-  );
-}
-
-export function UpcomingRoadmapSection({ tools }) {
-  const pointerFx = useCardPointerFx();
-  if (!Array.isArray(tools) || tools.length === 0) return null;
-
-  return (
-    <section className="ns-roadmap-section" data-pro-section="" aria-labelledby="roadmap-heading">
-      <div className="row-between" style={{ gap: 14, flexWrap: 'wrap' }}>
-        <div>
-          <span className="ns-plan-badge ns-plan-badge--soon" style={{ marginBottom: 12 }}>
-            <Sparkle size={12} /> Product Roadmap
-          </span>
-          <h2 id="roadmap-heading" data-pro-reveal="heading" style={{ margin: 0, fontSize: '1.6rem', fontWeight: 800 }}>
-            Upcoming Pro Capabilities
-          </h2>
-          <p className="ns-roadmap-lead">
-            Advanced security, OCR, Office document conversion, and AI document intelligence currently in active engineering.
-          </p>
-        </div>
-        <span className="ns-plan-badge ns-plan-badge--soon">
-          {tools.length} Features In Development
-        </span>
-      </div>
-
-      <div className="ns-roadmap-grid" data-roadmap-grid="">
-        {tools.map((tool) => {
-          const Icon = getProFeatureIcon(tool.key);
-          return (
-            <article
-              key={tool.key}
-              className="ns-roadmap-card"
-              data-roadmap-card=""
-              data-category={tool.category || 'pdf'}
-              aria-disabled="true"
-              {...pointerFx}
-            >
-              <div>
-                <div className="ns-pro-card__head">
-                  <span className="ns-roadmap-card__icon" aria-hidden="true">
-                    <Icon size={22} />
-                  </span>
-                  <span className="ns-plan-badge ns-plan-badge--soon">
-                    Coming Soon
-                  </span>
-                </div>
-                <h3 className="ns-roadmap-card__title">{tool.name}</h3>
-                <p className="ns-roadmap-card__desc">{tool.description}</p>
-              </div>
-              <div className="ns-roadmap-card__foot">
-                <span>Included in Pro when released</span>
-                <span style={{ color: '#EAA900', fontWeight: 600 }}>In Development</span>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </section>
   );
 }

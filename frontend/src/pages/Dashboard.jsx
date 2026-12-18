@@ -9,7 +9,7 @@ import { auth as authApi } from '../lib/api';
 import { formatBytes, formatDate, relativeTime } from '../lib/format';
 import { useProScrollAnimations } from '../lib/proMotion';
 import SignInPrompt from '../components/SignInPrompt';
-import { PlanBadge, ProToolCard, SubscriptionStatusBanner, UpcomingRoadmapSection } from '../components/SubscriptionBadges';
+import { PlanBadge, ProToolCard, SubscriptionStatusBanner } from '../components/SubscriptionBadges';
 import {
   Archive, Clock, Crown, FileImage, FileText, Layers, LogOut,
   Settings as SettingsIcon, ShieldCheck, Sparkle, Zap,
@@ -44,8 +44,6 @@ export default function Dashboard() {
   const pageRef = useRef(null);
 
   const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
-  const roadmapTools = proFeatures.filter((f) => !f.implemented);
-
   useProScrollAnimations(pageRef, [loading, activeProTools.length]);
 
   useEffect(() => {
@@ -247,9 +245,6 @@ export default function Dashboard() {
           </div>
         </section>
       )}
-
-      {/* ---------------- Upcoming Roadmap ---------------- */}
-      <UpcomingRoadmapSection tools={roadmapTools} />
 
       {/* ---------------- Recent activity ---------------- */}
       <Reveal className="glass-panel" delay={80}>

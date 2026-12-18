@@ -7,7 +7,7 @@ import { subscription as subApi } from '../lib/api';
 import { formatDate } from '../lib/format';
 import { useProScrollAnimations } from '../lib/proMotion';
 import { ArrowRight, CheckCircle2, Crown, Lock, ShieldCheck } from '../components/icons';
-import { PlanBadge, UpcomingRoadmapSection } from '../components/SubscriptionBadges';
+import { PlanBadge } from '../components/SubscriptionBadges';
 import { getProFeatureIcon } from '../components/ProStudioIcons';
 import '../styles/ai-studio.css';
 
@@ -28,9 +28,7 @@ export default function Pricing() {
   const gatewayEnabled = Boolean(catalog?.paymentGateway?.enabled);
 
   const activeProTools = proFeatures.filter((f) => f.implemented && f.enabled);
-  const roadmapTools = proFeatures.filter((f) => !f.implemented);
-
-  useProScrollAnimations(pageRef, [activeProTools.length, roadmapTools.length]);
+  useProScrollAnimations(pageRef, [activeProTools.length]);
 
   const handleCheckout = async () => {
     if (requesting) return;
@@ -212,8 +210,6 @@ export default function Pricing() {
           </tr>)}</tbody>
         </table>
       </section>}
-      <UpcomingRoadmapSection tools={roadmapTools} />
-
       <div data-pro-section="">
         <p className="text-sm mt-26 row" style={{ gap: 8, color: 'var(--saas-body)' }}>
           <ShieldCheck style={{ width: 15, height: 15, color: 'var(--saas-blue)', flexShrink: 0 }} />

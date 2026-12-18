@@ -20,10 +20,10 @@ export function useProScrollAnimations(containerRef, deps = []) {
         });
       }
       const heading = '[data-pro-reveal="heading"]';
-      const grid = '[data-pro-grid], [data-roadmap-grid]';
+      const grid = '[data-pro-grid]';
       root.querySelectorAll(heading).forEach(el => enter(el, el, { x: desktop ? -18 : -6 }));
       root.querySelectorAll(grid).forEach(el => {
-        const cards = el.querySelectorAll('[data-pro-card], [data-roadmap-card]');
+        const cards = el.querySelectorAll('[data-pro-card]');
         if (cards.length) enter(el, cards, { y: desktop ? 16 : 6, stagger: desktop ? .07 : .025 });
       });
       root.querySelectorAll('[data-pro-section]').forEach(el => {
@@ -39,7 +39,7 @@ export function useProScrollAnimations(containerRef, deps = []) {
 
 /**
  * Cursor-following spotlight, subtle 3D perspective tilt, and magnetic button
- * offset inside Pro Studio / Roadmap cards. Disabled on touchscreens & reduced motion.
+ * offset inside Pro Studio cards. Disabled on touchscreens & reduced motion.
  */
 export function useCardPointerFx() {
   const rafRef = useRef(0);
