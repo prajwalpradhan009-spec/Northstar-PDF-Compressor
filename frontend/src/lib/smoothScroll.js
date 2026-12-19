@@ -8,16 +8,42 @@ let scroll;
 let wake;
 
 export function navigateScroll(target) {
-  if (scroll) {
-    scroll.reset();
-    scroll.resize();
-    scroll.scrollTo(target || 0, { immediate: !target, force: true });
-    wake();
-  } else if (target) {
-    target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  } else {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  function align(immediate) {
+    if (scroll) {
+      scroll.reset();
+      scroll.resize();
+      scroll.scrollTo(target || 0, { immediate, force: true });
+      wake();
+    } else if (target) {
+      target.scrollIntoView({ behavior: immediate ? 'instant' : 'smooth' });
+    } else {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    }
   }
+  align(!target || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!target) return;
+
+  // Returning to a lazy route can typeset earlier chapters after Lenis has
+  // measured the hash destination. Preserve the alignment until user input.
+  const nav = document.querySelector('.studio-nav');
+  const destination = () => target.getBoundingClientRect().top + window.scrollY - nav.offsetHeight;
+  let top = destination();
+  const sizes = new ResizeObserver(() => {
+    const next = destination();
+    if (Math.abs(next - top) > 1) align(true);
+    top = next;
+  });
+  document.querySelectorAll('.home-chapter').forEach(node => sizes.observe(node));
+  sizes.observe(nav);
+  const input = new AbortController();
+  function stop() {
+    sizes.disconnect();
+    input.abort();
+  }
+  for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
+    window.addEventListener(type, stop, { signal: input.signal, passive: true });
+  }
+  return stop;
 }
 
 export function enableSmoothScroll() {

@@ -13,7 +13,7 @@ function DocumentPlane({ travel, children }) {
 export default function FileAssembly() {
   const dots = useId();
   const hatch = useId();
-  return <svg viewBox="0 0 610 500" className="file-assembly" role="img" aria-label="Exploded drawing of a NorthStar file, with an orange cover floating above image and document layers">
+  return <svg viewBox="0 0 610 500" className="file-assembly" data-tilt="" role="img" aria-label="Exploded drawing of a NorthStar file, with an orange cover floating above image and document layers">
     <defs>
       <pattern id={dots} width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="#0D0D0D" opacity=".22"/></pattern>
       <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse"><path d="m-2 2 4-4M0 6l6-6m-2 8 4-4" stroke="#0D0D0D" strokeWidth=".8"/></pattern>
@@ -55,7 +55,7 @@ export default function FileAssembly() {
       </DocumentPlane>
     </g>
     <g stroke="#0D0D0D" fill="none" strokeWidth="1.25">
-      <path d="M153 180H84l-16-16H35m401 91 37-36h56M264 401l-36 32h-65"/>
+      <path className="assembly-leader" pathLength="1" d="M153 180H84l-16-16H35m401 91 37-36h56M264 401l-36 32h-65"/>
       <g fill="#0D0D0D">{[[153,180],[436,255],[264,401]].map(([x,y])=><circle key={x} cx={x} cy={y} r="3"/>)}</g>
     </g>
     <g className="assembly-label" fill="#0D0D0D" fontSize="12" letterSpacing="1">

@@ -181,12 +181,20 @@ async function run() {
       await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
     };
     if (await cdp.eval("matchMedia('(hover: hover) and (pointer: fine)').matches")) {
+      await hover('.assembly-figure');
+      await cdp.waitFor("parseFloat(getComputedStyle(document.querySelector('.assembly-plane [data-travel]')).translate) > .2", 'exploded document parallax');
       await hover('.hero-words .ed-action');
-      await cdp.waitFor("parseFloat(getComputedStyle(document.querySelector('.action-face')).translate) > .2", 'magnetic button');
+      assert.equal(await cdp.eval("getComputedStyle(document.querySelector('.action-face')).translate"), 'none', 'hero button stays still');
+      await hover('.studio-nav-links a');
+      await cdp.waitFor("getComputedStyle(document.querySelector('.studio-nav-links .nav-fold__face--reveal')).opacity > .9", 'navbar text fold');
       await click('a[href="/#pdf-tools"]');
       await aligned('#pdf-tools');
       await hover('.pdf-tool-card');
       await cdp.waitFor("getComputedStyle(document.querySelector('.card-spotlight')).opacity > .9", 'card spotlight');
+      await cdp.eval("document.querySelector('.ed-cta').scrollIntoView({behavior:'instant'})");
+      await sleep(400);
+      await hover('.ed-cta .ed-action');
+      await cdp.waitFor("parseFloat(getComputedStyle(document.querySelector('.ed-cta .action-face svg')).translate) > .2", 'magnetic CTA arrow');
       await cdp.eval("document.querySelector('.footer').scrollIntoView({behavior:'instant'})");
       await sleep(900);
       await hover('.footer-wordmark-letter:nth-child(4)');
@@ -287,6 +295,8 @@ async function run() {
   } catch (error) {
     if (cdp) console.error('Page state', await cdp.eval(`({
       route: location.pathname + location.hash, position: scrollY, width: innerWidth,
+      anchorTop: location.hash && document.getElementById(location.hash.slice(1))?.getBoundingClientRect().top,
+      navHeight: document.querySelector('.studio-nav').offsetHeight,
       mode: document.documentElement.className,
       hovered: [...document.querySelectorAll(':hover')].slice(-3).map(el => el.className),
       letters: [...document.querySelectorAll('.footer-wordmark-letter')].map(el => getComputedStyle(el).color)

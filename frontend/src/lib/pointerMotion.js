@@ -7,7 +7,7 @@ export const desktopMotion = '(min-width: 901px) and (min-height: 540px) and (ho
 function trackPointer() {
   const controller = new AbortController();
   const options = { passive: true, signal: controller.signal };
-  let area, box, layers, light, moving = false;
+  let area, box, layers, tilted, light, moving = false;
   let x, y, targetX, targetY;
 
   function release() {
@@ -17,6 +17,7 @@ function trackPointer() {
     window.removeEventListener('scroll', release);
     area.classList.remove('pointer-active');
     layers.forEach(node => node.style.removeProperty('translate'));
+    tilted.forEach(node => node.style.removeProperty('rotate'));
     area = box = null;
   }
 
@@ -31,10 +32,13 @@ function trackPointer() {
     y += (targetY - y) * fraction;
     const px = (x - box.left) / box.width;
     const py = (y - box.top) / box.height;
+    const dx = Math.max(-1, Math.min(1, px * 2 - 1));
+    const dy = Math.max(-1, Math.min(1, py * 2 - 1));
     for (const node of layers) {
       const travel = Number(node.dataset.travel);
-      node.style.translate = ((px * 2 - 1) * travel) + 'px ' + ((py * 2 - 1) * travel) + 'px';
+      node.style.translate = dx * travel + 'px ' + dy * travel + 'px';
     }
+    for (const node of tilted) node.style.rotate = [-dy, dx, 0, Math.hypot(dx, dy) * 3.5 + 'deg'].join(' ');
     if (light) {
       const svg = area instanceof SVGSVGElement;
       light.style.transform = 'translate(' + px * (svg ? 1000 : box.width) + 'px,' + py * (svg ? 170 : box.height) + 'px)';
@@ -53,6 +57,7 @@ function trackPointer() {
       if (!hit) return;
       area = hit;
       layers = [...area.querySelectorAll('[data-travel]')];
+      tilted = [...area.querySelectorAll('[data-tilt]')];
       light = area.querySelector('.card-spotlight, .wordmark-light');
       x = y = undefined;
       area.classList.add('pointer-active');

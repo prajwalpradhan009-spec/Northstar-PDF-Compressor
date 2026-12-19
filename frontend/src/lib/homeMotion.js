@@ -4,8 +4,9 @@ import { desktopMotion } from './pointerMotion';
 
 const entranceTargets = [
   '#pdf-tools .display-type', '#image-tools .display-type', '.study-picture',
-  '.resize-frame', '#about .display-type', '.feature-list article',
-  '.engine-list > div', '#faq .display-type', '.ed-cta .display-type', '.cta-arrow',
+  '.resize-board', '#image-resizer .display-type', '#about .display-type', '.feature-list article',
+  '.ed-section .ed-copy', '.pdf-tool-card', '#security .display-type',
+  '.engine-list > div', '#security .ed-lead', '.ed-cta .display-type', '.cta-arrow',
 ].join(',');
 
 function enableStack(root) {
@@ -21,16 +22,19 @@ function enableStack(root) {
       });
       cover.to(stage.querySelector('.assembly-figure, .document-stack'), { scale: .97 }, 0);
       if (stage.querySelector('.assembly-plane')) {
-        cover.to('.assembly-plane', { y: i => [6, -8, -23][i] }, 0);
+        cover.to('.assembly-plane', { y: i => [15, -8, -36][i] }, 0);
+        cover.to('.assembly-parts', { rotation: -3, svgOrigin: '305 250' }, 0);
       }
     }
-    gsap.from('.pdf-folios i', {
-      x: i => (i - 1) * 24, y: i => (2 - i) * 6, rotation: i => (i - 1) * 18, ease: 'none',
-      scrollTrigger: { trigger: '.pdf-folios', start: 'top bottom', end: 'center 55%', scrub: .7 },
-    });
     gsap.from('.sheet-plane', {
-      xPercent: i => (i - 1) * 16, rotation: i => (i - 1) * 6, ease: 'none',
-      scrollTrigger: { trigger: '#pdf-merger', start: 'top bottom', end: 'top 15%', scrub: .75 },
+      xPercent: i => (i - 1) * 108, yPercent: i => [15, -18, 9][i],
+      z: i => [48, -80, 64][i], rotationY: i => (1-i) * 24, rotationX: -9,
+      rotation: i => (i-1) * 12, ease: 'none',
+      scrollTrigger: { trigger: '.document-stack', start: 'top bottom', end: 'center 48%', scrub: .65 },
+    });
+    gsap.from('.resize-frame', {
+      scale: .82, z: -80, rotationY: -8, rotationX: 5, ease: 'none',
+      scrollTrigger: { trigger: '.resize-board', start: 'top bottom', end: 'center 55%', scrub: .6 },
     });
   }, root);
 
@@ -50,6 +54,7 @@ function enableStack(root) {
   });
   [root, nav, ...stages].forEach(el => size.observe(el));
   document.fonts?.ready.then(refresh);
+  document.fonts?.addEventListener('loadingdone', refresh);
   root.addEventListener('load', refresh, true);
 
   function revealFocus(event) {
@@ -63,6 +68,7 @@ function enableStack(root) {
   return () => {
     live = false;
     size.disconnect();
+    document.fonts?.removeEventListener('loadingdone', refresh);
     cancelAnimationFrame(frame);
     root.removeEventListener('load', refresh, true);
     root.removeEventListener('focusin', revealFocus);
@@ -73,7 +79,16 @@ function enableStack(root) {
 }
 
 export function configureHome(root) {
-  if (navigator.connection?.saveData) return;
+  // Request each section's display face shortly before it is typeset on screen.
+  const typeObserver = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      target.classList.add('type-ready');
+      typeObserver.unobserve(target);
+    }
+  }, { rootMargin: '45% 0px' });
+  root.querySelectorAll('.home-chapter[id]').forEach(el => typeObserver.observe(el));
+  if (navigator.connection?.saveData) return () => typeObserver.disconnect();
   const media = gsap.matchMedia();
   media.add({ motion: '(prefers-reduced-motion: no-preference)', desktop: desktopMotion }, ({ conditions }) => {
     if (!conditions.motion) return;
@@ -98,5 +113,8 @@ export function configureHome(root) {
       targets.forEach(el => el.classList.remove('at-rest'));
     };
   });
-  return () => media.revert();
+  return () => {
+    typeObserver.disconnect();
+    media.revert();
+  };
 }

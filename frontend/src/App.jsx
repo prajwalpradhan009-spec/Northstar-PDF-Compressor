@@ -28,7 +28,7 @@ function ScrollManager() {
   const { pathname, hash, key } = useLocation();
 
   useLayoutEffect(() => {
-    navigateScroll(document.getElementById(hash.slice(1)));
+    return navigateScroll(document.getElementById(hash.slice(1)));
   }, [pathname, hash, key]);
 
   return null;

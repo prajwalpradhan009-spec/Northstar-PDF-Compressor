@@ -4,7 +4,7 @@
   --gutter: clamp(20px, 4.75vw, 100px);
   --display: 'Anton', Impact, sans-serif;
   --sans: 'Inter Variable', Inter, Arial, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   --header-height: 72px;
 }
 [data-surface="white"], [data-tone="white"] { --surface: var(--white); }
@@ -315,7 +315,6 @@ html:has(.editorial-home) { scroll-behavior: auto; }
   height:48%;
   transform:translate3d(-50%,-50%,0) translate3d(var(--auth-x,0px),var(--auth-y,0px),0) rotate(var(--auth-rotation,0deg));
   transform-origin:center;
-  will-change:transform;
 }
 .auth-orbit-ring {
   position:absolute;
@@ -325,7 +324,6 @@ html:has(.editorial-home) { scroll-behavior: auto; }
   border-radius:50%;
   opacity:.86;
   transform-origin:center;
-  will-change:transform,opacity;
 }
 .auth-orbit-ring--one { transform:rotate(-34deg); }
 .auth-orbit-ring--two { transform:rotate(42deg); }
@@ -339,7 +337,6 @@ html:has(.editorial-home) { scroll-behavior: auto; }
   background:#FF531A;
   box-shadow:0 1px 3px rgba(20,39,71,.16);
   transform:translate3d(calc(-50% + var(--auth-dot-x,0px)),calc(-50% + var(--auth-dot-y,0px)),0);
-  will-change:transform;
 }
 .auth-orbit-dot--one { top:15%; left:17%; }
 .auth-orbit-dot--two { top:81%; left:78%; width:6px; height:6px; }
@@ -367,7 +364,6 @@ html:has(.editorial-home) { scroll-behavior: auto; }
   transform:translate3d(-50%,-50%,0) translate3d(var(--auth-x,0px),var(--auth-y,0px),0) rotate(var(--auth-rotation,0deg)) scale(var(--auth-scale,1));
   transform-origin:center;
   filter:drop-shadow(0 3px 4px rgba(20,39,71,.12));
-  will-change:transform;
 }
 .auth-orbit-star svg { display:block; width:100%; height:100%; }
 .auth-poster-heading { width:100%; }
@@ -413,15 +409,6 @@ html:has(.editorial-home) { scroll-behavior: auto; }
   .auth-poster--interactive .auth-heading-mask > span { animation:auth-heading-line-in .58s cubic-bezier(.22,1,.36,1) both; }
   .auth-poster--interactive .auth-heading-mask:nth-child(1) > span { animation-delay:.18s; }
   .auth-poster--interactive .auth-heading-mask:nth-child(2) > span { animation-delay:.28s; }
-  .auth-spread--illustrated .sky-auth-tabs { animation:auth-form-item-in .48s .12s both; }
-  .auth-spread--illustrated .sky-auth-head { animation:auth-form-item-in .48s .18s both; }
-  .auth-spread--illustrated .sky-auth-form .field:has(#auth-name) { animation:auth-form-item-in .48s .18s both; }
-  .auth-spread--illustrated .sky-auth-form .field:has(#auth-email) { animation:auth-form-item-in .48s .24s both; }
-  .auth-spread--illustrated .sky-auth-form .field:has(#auth-password) { animation:auth-form-item-in .48s .3s both; }
-  .auth-spread--illustrated .sky-auth-form .field:has(#auth-confirm) { animation:auth-form-item-in .48s .36s both; }
-  .auth-spread--illustrated .sky-auth-form .field:has(input[name=acceptedTerms]) { animation:auth-form-item-in .48s .42s both; }
-  .auth-spread--illustrated .sky-auth-form .row-between { animation:auth-form-item-in .48s .36s both; }
-  .auth-spread--illustrated .sky-auth-form .sky-auth-submit { animation:auth-form-item-in .48s .46s both; }
 }
 @keyframes auth-art-stage-in {
   from { opacity:0; transform:translateY(-10px) scale(.94); }
